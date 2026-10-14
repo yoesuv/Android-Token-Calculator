@@ -1,64 +1,45 @@
 package com.yoesuv.tokencalculator.ui.theme
 
-import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 
-private val DarkColorScheme =
-    darkColorScheme(
-        primary = Purple80,
-        secondary = PurpleGrey80,
-        tertiary = Pink80,
-    )
+private val DarkColorScheme = darkColorScheme(
+    primary = Color(0xFFFF788D),
+    onPrimary = Color(0xFF191816),
+    secondary = Color(0xFFD99C88),
+    background = Color(0xFF191816),
+    surface = Color(0xFF21201D),
+    surfaceVariant = Color(0xFF262320),
+    onBackground = Color(0xFFECEAE4),
+    onSurface = Color(0xFFF2F0EA),
+    onSurfaceVariant = Color(0xFFA5A29A),
+    outline = Color(0xFF34322D),
+)
 
-private val LightColorScheme =
-    lightColorScheme(
-        primary = Purple40,
-        secondary = PurpleGrey40,
-        tertiary = Pink40,
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
+private val LightColorScheme = lightColorScheme(
+    primary = Color(0xFFBF3652),
     onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-     */
-    )
+    secondary = Color(0xFFB56D59),
+    background = Color(0xFFF7F6F2),
+    surface = Color.White,
+    surfaceVariant = Color(0xFFFCFAF8),
+    onBackground = Color(0xFF24231F),
+    onSurface = Color(0xFF272620),
+    onSurfaceVariant = Color(0xFF706E68),
+    outline = Color(0xFFE4E1DA),
+)
 
 @Composable
 fun TokenCalculatorTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme =
-        when {
-            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-                val context = LocalContext.current
-                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            }
-
-            darkTheme -> {
-                DarkColorScheme
-            }
-
-            else -> {
-                LightColorScheme
-            }
-        }
-
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
         typography = Typography,
         content = content,
     )
