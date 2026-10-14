@@ -27,6 +27,15 @@ val PlusJakartaSans = FontFamily(
     Font(R.font.plus_jakarta_sans_extra_bold_italic, FontWeight.ExtraBold, FontStyle.Italic),
 )
 
+val DmMono = FontFamily(
+    Font(R.font.dm_mono_light, FontWeight.Light),
+    Font(R.font.dm_mono_light_italic, FontWeight.Light, FontStyle.Italic),
+    Font(R.font.dm_mono_regular, FontWeight.Normal),
+    Font(R.font.dm_mono_italic, FontWeight.Normal, FontStyle.Italic),
+    Font(R.font.dm_mono_medium, FontWeight.Medium),
+    Font(R.font.dm_mono_medium_italic, FontWeight.Medium, FontStyle.Italic),
+)
+
 // Set of Material typography styles using Plus Jakarta Sans
 val Typography =
     Typography(
