@@ -4,20 +4,35 @@ import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 
+/**
+ * Part 00: the app has exactly two content routes — Calculator and Add models.
+ * Model details and usage composition are modal bottom sheets owned by the
+ * screens, never routes. `not-found` only exists for invalid deep links.
+ */
 sealed class AppDestination(val route: String) {
     data object Calculator : AppDestination("calculator")
     data object AddModels : AppDestination("models/add")
-    data object ModelDetails : AppDestination("models/{modelId}")
     data object NotFound : AppDestination("not-found")
 
     companion object {
-        const val MODEL_ID_ARGUMENT = "modelId"
         private val modelIdPattern = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
-
-        fun modelDetailsRoute(modelId: String): String = "models/${URI(null, null, modelId, null).rawPath}"
 
         fun isValidModelId(modelId: String?): Boolean =
             modelId != null && modelIdPattern.matches(modelId)
+    }
+}
+
+/** Result of resolving an app-entry URI: which route to show, and (for model deep links) which details sheet to open. */
+data class InitialTarget(
+    val route: String,
+    val detailsModelId: String? = null,
+) {
+    companion object {
+        fun ofRoute(route: String) = InitialTarget(route = route)
+        fun calculatorWithDetails(modelId: String) =
+            InitialTarget(route = AppDestination.Calculator.route, detailsModelId = modelId)
+        fun addModels() = InitialTarget(route = AppDestination.AddModels.route)
+        fun notFound() = InitialTarget(route = AppDestination.NotFound.route)
     }
 }
 
@@ -25,24 +40,24 @@ sealed class AppDestination(val route: String) {
 object InitialTargetResolver {
     private const val SCHEME = "token-calculator"
 
-    fun resolve(value: String?): String {
-        if (value == null) return AppDestination.Calculator.route
-        val uri = runCatching { URI(value) }.getOrNull() ?: return AppDestination.NotFound.route
+    fun resolve(value: String?): InitialTarget {
+        if (value == null) return InitialTarget.ofRoute(AppDestination.Calculator.route)
+        val uri = runCatching { URI(value) }.getOrNull() ?: return InitialTarget.notFound()
         if (uri.scheme != SCHEME || uri.rawQuery != null || uri.rawFragment != null || uri.rawUserInfo != null || uri.port != -1) {
-            return AppDestination.NotFound.route
+            return InitialTarget.notFound()
         }
         val path = buildList {
             uri.host?.takeIf(String::isNotBlank)?.let(::add)
             uri.rawPath.orEmpty().split('/').filter(String::isNotBlank).forEach { segment ->
-                add(runCatching { URLDecoder.decode(segment, "UTF-8") }.getOrElse { return AppDestination.NotFound.route })
+                add(runCatching { URLDecoder.decode(segment, "UTF-8") }.getOrElse { return InitialTarget.notFound() })
             }
         }
         return when {
-            path == listOf("calculator") -> AppDestination.Calculator.route
-            path == listOf("models", "add") -> AppDestination.AddModels.route
+            path == listOf("calculator") -> InitialTarget.ofRoute(AppDestination.Calculator.route)
+            path == listOf("models", "add") -> InitialTarget.addModels()
             path.size == 2 && path[0] == "models" &&
-                AppDestination.isValidModelId(path[1]) -> AppDestination.modelDetailsRoute(path[1])
-            else -> AppDestination.NotFound.route
+                AppDestination.isValidModelId(path[1]) -> InitialTarget.calculatorWithDetails(path[1])
+            else -> InitialTarget.notFound()
         }
     }
 }

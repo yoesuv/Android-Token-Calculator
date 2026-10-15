@@ -1,18 +1,64 @@
 <resources>
     <string name="app_name">Token Calculator</string>
     <string name="calculator">Calculator</string>
-    <string name="navigation_placeholder">Navigation placeholder</string>
     <string name="add_models">Add models</string>
-    <string name="add_models_placeholder">Model selection will be added here later.</string>
-    <string name="open_example_model">Open example model</string>
-    <string name="model_details">Model details</string>
-    <string name="model_details_placeholder">Model details placeholder.</string>
-    <string name="model_id_label">Model ID: %1$s</string>
     <string name="page_not_found">Page not found</string>
     <string name="page_not_found_description">The requested destination is not available.</string>
     <string name="return_to_calculator">Return to Calculator</string>
-    <string name="switch_to_dark_theme">Switch to dark theme</string>
-    <string name="switch_to_light_theme">Switch to light theme</string>
     <string name="navigate_up">Navigate up from</string>
 
+    <!-- Calculator screen -->
+    <string name="balance_label">Balance</string>
+    <string name="currency_idr">IDR</string>
+    <string name="currency_usd">USD</string>
+    <string name="usage_mix_label">Usage mix</string>
+    <string name="usage_mix_summary">Cache %1$d%% · Input %2$d%% · Output %3$d%%</string>
+    <string name="edit">Edit</string>
+    <string name="compare_models">Compare models</string>
+    <string name="add_model_count">+ Add model · %1$d of %2$d</string>
+    <string name="remove_model">Remove model</string>
+    <string name="model_details">Model details</string>
+    <string name="model_details_placeholder">Model details will be filled in by the domain and data layers (parts 02–04).</string>
+    <string name="placeholder_price_unknown">Price coming soon</string>
+    <string name="placeholder_coverage">Coverage coming soon</string>
+    <string name="input_price">Input</string>
+    <string name="output_price">Output</string>
+    <string name="no_models_selected">No models selected yet. Add models to compare their token coverage.</string>
+    <string name="catalog_loading">Loading models…</string>
+    <string name="catalog_error">Could not load models.</string>
+    <string name="retry">Retry</string>
+
+    <!-- Usage composition sheet -->
+    <string name="usage_composition_title">Usage composition</string>
+    <string name="usage_cache_read">Cache read</string>
+    <string name="usage_input">Input</string>
+    <string name="usage_output">Output</string>
+    <string name="usage_percent">%1$d%%</string>
+    <string name="reset">Reset</string>
+    <string name="apply">Apply</string>
+    <string name="close">Close</string>
+
+    <!-- Add models screen -->
+    <string name="search_models">Search models</string>
+    <string name="done_count">Done · %1$d of %2$d selected</string>
+    <string name="select_model">Select model</string>
+    <string name="model_selected">Model selected</string>
+    <string name="model_limit_reached">You can select up to %1$d models.</string>
+
+    <!-- Accessibility / theme -->
+    <string name="switch_to_dark_theme">Switch to dark theme</string>
+    <string name="switch_to_light_theme">Switch to light theme</string>
+
+    <!-- About surface -->
+    <string name="about">About</string>
+    <string name="about_token_calculator">About Token Calculator</string>
+    <string name="about_blurb">A pocket calculator for AI pricing: enter your budget in your local currency and see how many tokens it buys across different models — pricing and live FX rates come from a live model catalog, with an adjustable cache/input/output usage mix so the estimate matches how you actually use each model.</string>
+    <string name="about_disclaimer">The data is collected manually from various sources and may be inaccurate or out of date. Please verify any pricing information with the official model provider before making decisions based on it.</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_link_github">GitHub</string>
+    <string name="about_link_x">X (Twitter)</string>
+    <string name="about_link_coffee">Buy me a coffee</string>
+    <string name="about_link_github_url" translatable="false">https://github.com/yoesuv/Vite-Token-Calculator</string>
+    <string name="about_link_x_url" translatable="false">https://x.com/yoesuv</string>
+    <string name="about_link_coffee_url" translatable="false">https://buymeacoffee.com/yoesuv</string>
 </resources>

@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val initialRoute = InitialTargetResolver.resolve(intent?.dataString)
+        val initialTarget = InitialTargetResolver.resolve(intent?.dataString)
         setContent {
             TokenCalculatorTheme {
                 var showSplash by remember { mutableStateOf(true) }
@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
                 if (showSplash) {
                     SplashScreen()
                 } else {
-                    App(initialRoute = initialRoute)
+                    App(initialTarget = initialTarget)
                 }
             }
         }

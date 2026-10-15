@@ -154,3 +154,24 @@ val Typography =
                 letterSpacing = 0.5.sp,
             ),
     )
+
+/**
+ * DM Mono roles — the monospaced numeric/label details of the Vite app
+ * (eyebrow labels, currency + theme pills, version line). Sizes/weights mirror
+ * the CSS: mono 10px, weight 500, letter-spacing 1px, uppercase.
+ */
+val MonoLabel = TextStyle(
+    fontFamily = DmMono,
+    fontWeight = FontWeight.Medium,
+    fontSize = 10.sp,
+    lineHeight = 14.sp,
+    letterSpacing = 1.sp,
+)
+
+val MonoSmall = TextStyle(
+    fontFamily = DmMono,
+    fontWeight = FontWeight.Normal,
+    fontSize = 11.sp,
+    lineHeight = 16.sp,
+    letterSpacing = 0.4.sp,
+)

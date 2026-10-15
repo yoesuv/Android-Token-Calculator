@@ -7,30 +7,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
-import com.yoesuv.tokencalculator.ui.screens.AddModelsScreen
-import com.yoesuv.tokencalculator.ui.screens.CalculatorScreen
-import com.yoesuv.tokencalculator.ui.screens.ModelDetailsScreen
-import com.yoesuv.tokencalculator.ui.screens.NotFoundScreen
+import com.yoesuv.tokencalculator.adaptive.AppWindowInfo
+import com.yoesuv.tokencalculator.ui.screens.addmodels.AddModelsScreen
+import com.yoesuv.tokencalculator.ui.screens.calculator.CalculatorScreen
+import com.yoesuv.tokencalculator.ui.screens.notfound.NotFoundScreen
 
 @Composable
 fun AppNavHost(
-    initialRoute: String,
+    initialTarget: InitialTarget,
+    windowInfo: AppWindowInfo,
     darkTheme: Boolean,
     onToggleTheme: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val navController = rememberNavController()
     var initialTargetApplied by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(initialRoute) {
+    LaunchedEffect(initialTarget) {
         if (!initialTargetApplied) {
             initialTargetApplied = true
-            if (initialRoute != AppDestination.Calculator.route) {
-                navController.navigate(initialRoute) { launchSingleTop = true }
+            if (initialTarget.route != AppDestination.Calculator.route) {
+                navController.navigate(initialTarget.route) { launchSingleTop = true }
             }
         }
     }
@@ -42,45 +41,25 @@ fun AppNavHost(
     ) {
         composable(AppDestination.Calculator.route) {
             CalculatorScreen(
+                windowInfo = windowInfo,
+                pendingDetailsModelId = initialTarget.detailsModelId,
                 darkTheme = darkTheme,
                 onToggleTheme = onToggleTheme,
                 onOpenAddModels = {
                     navController.navigate(AppDestination.AddModels.route) { launchSingleTop = true }
                 },
-                onOpenModelDetails = {
-                    navController.navigate(AppDestination.modelDetailsRoute("example-model")) { launchSingleTop = true }
-                },
             )
         }
         composable(AppDestination.AddModels.route) {
             AddModelsScreen(
+                windowInfo = windowInfo,
                 darkTheme = darkTheme,
                 onToggleTheme = onToggleTheme,
                 onNavigateBack = { navController.navigateUp() },
-                onOpenModelDetails = {
-                    navController.navigate(AppDestination.modelDetailsRoute("example-model")) { launchSingleTop = true }
-                },
             )
         }
-        composable(
-            route = AppDestination.ModelDetails.route,
-            arguments = listOf(navArgument(AppDestination.MODEL_ID_ARGUMENT) { type = NavType.StringType }),
-        ) { entry ->
-            val modelId = entry.arguments?.getString(AppDestination.MODEL_ID_ARGUMENT)
-            if (AppDestination.isValidModelId(modelId)) {
-                ModelDetailsScreen(
-                    modelId = modelId.orEmpty(),
-                    darkTheme = darkTheme,
-                    onToggleTheme = onToggleTheme,
-                    onNavigateBack = { navController.navigateUp() },
-                    onReturnHome = { navigateHome(navController) },
-                )
-            } else {
-                NotFoundScreen(darkTheme = darkTheme, onToggleTheme = onToggleTheme) { navigateHome(navController) }
-            }
-        }
         composable(AppDestination.NotFound.route) {
-            NotFoundScreen(darkTheme = darkTheme, onToggleTheme = onToggleTheme) { navigateHome(navController) }
+            NotFoundScreen(onReturnHome = { navigateHome(navController) })
         }
     }
 }

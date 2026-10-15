@@ -1,10 +1,67 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Vite token palette (src/theme.ts) — Part 01, docs/mobile-ui-ux/01-theme-typography.md.
+  These are the raw design tokens; the Compose ColorScheme singletons in
+  ui/theme/Theme.kt (DarkTokenScheme / LightTokenScheme) map them onto M3 roles.
+  Kept in resources for XML-side consumers (status bar, window background,
+  splash) and as the single source of the palette in the repo.
+-->
 <resources>
-    <color name="purple_200">#FFBB86FC</color>
-    <color name="purple_500">#FF6200EE</color>
-    <color name="purple_700">#FF3700B3</color>
-    <color name="teal_200">#FF03DAC5</color>
-    <color name="teal_700">#FF018786</color>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <!-- Backgrounds -->
+    <color name="tc_background">#FFF7F6F2</color>
+    <color name="tc_background_dark">#FF191816</color>
+    <color name="tc_panel">#FFFFFFFF</color>
+    <color name="tc_panel_dark">#FF21201D</color>
+    <color name="tc_surface_subtle">#FFFCFAF8</color>
+    <color name="tc_surface_subtle_dark">#FF262320</color>
+    <color name="tc_surface_muted">#FFFAFBFD</color>
+    <color name="tc_surface_muted_dark">#FF1E2127</color>
+    <color name="tc_input_background">#FFFAFAFA</color>
+    <color name="tc_input_background_dark">#FF1B1A18</color>
+
+    <!-- Foregrounds -->
+    <color name="tc_foreground">#FF24231F</color>
+    <color name="tc_foreground_dark">#FFECEAE4</color>
+    <color name="tc_foreground_heading">#FF272620</color>
+    <color name="tc_foreground_heading_dark">#FFF2F0EA</color>
+    <color name="tc_foreground_muted">#FF706E68</color>
+    <color name="tc_foreground_muted_dark">#FFA5A29A</color>
+    <color name="tc_foreground_subtle">#FF8A8880</color>
+    <color name="tc_foreground_subtle_dark">#FF7D7A72</color>
+
+    <!-- Borders -->
+    <color name="tc_border">#FFE4E1DA</color>
+    <color name="tc_border_dark">#FF34322D</color>
+    <color name="tc_border_subtle">#FFE8E6E0</color>
+    <color name="tc_border_subtle_dark">#FF2A2925</color>
+
+    <!-- Accent / focus -->
+    <color name="tc_accent">#FFBF3652</color>
+    <color name="tc_accent_dark">#FFFF788D</color>
+    <color name="tc_focus_indicator">#FF595750</color>
+    <color name="tc_focus_indicator_dark">#FFB5B2AA</color>
+
+    <!-- Icon chips -->
+    <color name="tc_icon_chip_neutral_bg">#FFF0F0F0</color>
+    <color name="tc_icon_chip_neutral_fg">#FF555555</color>
+    <color name="tc_icon_chip_neutral_bg_dark">#FF2D2B27</color>
+    <color name="tc_icon_chip_neutral_fg_dark">#FFB5B2AA</color>
+    <color name="tc_icon_chip_warm_bg">#FFF5E9E3</color>
+    <color name="tc_icon_chip_warm_fg">#FFB56D59</color>
+    <color name="tc_icon_chip_warm_bg_dark">#FF3A2B24</color>
+    <color name="tc_icon_chip_warm_fg_dark">#FFD99C88</color>
+    <color name="tc_icon_chip_cool_bg">#FFE8EEF7</color>
+    <color name="tc_icon_chip_cool_fg">#FF52729F</color>
+    <color name="tc_icon_chip_cool_bg_dark">#FF242B36</color>
+    <color name="tc_icon_chip_cool_fg_dark">#FF8FA9CD</color>
+
+    <!-- Status -->
+    <color name="tc_availability_check">#FF477153</color>
+    <color name="tc_availability_check_dark">#FF7AA888</color>
+
+    <!-- Solid CTA -->
+    <color name="tc_cta_background">#FF111111</color>
+    <color name="tc_cta_background_dark">#FFF2F0EA</color>
+    <color name="tc_cta_foreground">#FFFFFFFF</color>
+    <color name="tc_cta_foreground_dark">#FF191816</color>
 </resources>

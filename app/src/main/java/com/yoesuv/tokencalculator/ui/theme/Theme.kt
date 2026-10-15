@@ -6,31 +6,68 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.background
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.border
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.foreground
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.headingForeground
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.mutedForeground
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.mutedSurface
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.panel
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.subtleBorder
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.subtleSurface
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFFFF788D),
-    onPrimary = Color(0xFF191816),
-    secondary = Color(0xFFD99C88),
-    background = Color(0xFF191816),
-    surface = Color(0xFF21201D),
-    surfaceVariant = Color(0xFF262320),
-    onBackground = Color(0xFFECEAE4),
-    onSurface = Color(0xFFF2F0EA),
-    onSurfaceVariant = Color(0xFFA5A29A),
-    outline = Color(0xFF34322D),
+/**
+ * Material 3 schemes built exclusively from the Vite palette in [AppTokens] —
+ * no default M3 colors, nothing invented. Both singletons are installed by
+ * [TokenCalculatorTheme] and are also the identity keys the `ColorScheme`
+ * extension properties in AppTokens.kt resolve against.
+ */
+internal val DarkTokenScheme = darkColorScheme(
+    primary = Color(0xFFFF788D),        // accent
+    onPrimary = Color(0xFF191816),      // background
+    secondary = Color(0xFFD99C88),      // warm icon-chip foreground
+    onSecondary = Color(0xFF3A2B24),
+    background = background.dark,
+    onBackground = foreground.dark,
+    surface = panel.dark,               // cards, app bar, popovers
+    onSurface = headingForeground.dark,
+    surfaceVariant = subtleSurface.dark,
+    onSurfaceVariant = mutedForeground.dark,
+    outline = border.dark,
+    outlineVariant = subtleBorder.dark,
+    surfaceDim = background.dark,
+    surfaceBright = panel.dark,
+    surfaceContainerLowest = background.dark,
+    surfaceContainerLow = background.dark,
+    surfaceContainer = panel.dark,
+    surfaceContainerHigh = panel.dark,
+    surfaceContainerHighest = mutedSurface.dark,
+    inverseSurface = headingForeground.dark,
+    inverseOnSurface = background.dark,
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFFBF3652),
-    onPrimary = Color.White,
-    secondary = Color(0xFFB56D59),
-    background = Color(0xFFF7F6F2),
-    surface = Color.White,
-    surfaceVariant = Color(0xFFFCFAF8),
-    onBackground = Color(0xFF24231F),
-    onSurface = Color(0xFF272620),
-    onSurfaceVariant = Color(0xFF706E68),
-    outline = Color(0xFFE4E1DA),
+internal val LightTokenScheme = lightColorScheme(
+    primary = Color(0xFFBF3652),        // accent
+    onPrimary = Color(0xFFFFFFFF),
+    secondary = Color(0xFFB56D59),      // warm icon-chip foreground
+    onSecondary = Color(0xFFF5E9E3),
+    background = background.light,
+    onBackground = foreground.light,
+    surface = panel.light,
+    onSurface = headingForeground.light,
+    surfaceVariant = subtleSurface.light,
+    onSurfaceVariant = mutedForeground.light,
+    outline = border.light,
+    outlineVariant = subtleBorder.light,
+    surfaceDim = background.light,
+    surfaceBright = panel.light,
+    surfaceContainerLowest = background.light,
+    surfaceContainerLow = background.light,
+    surfaceContainer = panel.light,
+    surfaceContainerHigh = panel.light,
+    surfaceContainerHighest = mutedSurface.light,
+    inverseSurface = headingForeground.light,
+    inverseOnSurface = background.light,
 )
 
 @Composable
@@ -39,7 +76,7 @@ fun TokenCalculatorTheme(
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+        colorScheme = if (darkTheme) DarkTokenScheme else LightTokenScheme,
         typography = Typography,
         content = content,
     )
