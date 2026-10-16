@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yoesuv.tokencalculator.domain.CatalogModel
 import com.yoesuv.tokencalculator.domain.PLACEHOLDER_CATALOG
+import com.yoesuv.tokencalculator.domain.UsageMix
+import com.yoesuv.tokencalculator.domain.UsageMixEditor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,22 +35,16 @@ data class CalculatorUiState(
     val errorMessage: String? = null,
 )
 
-/** Usage mix in percent; total is always 100 (Part 07 rules, domain logic later). */
-data class UsageMix(
-    val cachePercent: Int,
-    val inputPercent: Int,
-    val outputPercent: Int,
-) {
-    val totalPercent: Int get() = cachePercent + inputPercent + outputPercent
-
-    companion object {
-        val DEFAULT = UsageMix(cachePercent = 65, inputPercent = 25, outputPercent = 10)
-    }
-}
-
 class CalculatorViewModel : ViewModel() {
     private val _uiState = MutableStateFlow(CalculatorUiState())
     val uiState: StateFlow<CalculatorUiState> = _uiState.asStateFlow()
+
+    /**
+     * The Part 02 session editor, alive only while the usage sheet is open.
+     * It owns the basis-snapshot redistribution state; [CalculatorUiState.draftUsageMix]
+     * is its published mix for rendering.
+     */
+    private var mixEditor: UsageMixEditor? = null
 
     fun onBalanceTextChanged(text: String) {
         _uiState.update { it.copy(balanceText = text) }
@@ -62,25 +58,54 @@ class CalculatorViewModel : ViewModel() {
         _uiState.update { it.copy(selectedModels = it.selectedModels.filterNot { m -> m.id == modelId }) }
     }
 
+    /**
+     * Opens the sheet and seeds a fresh draft from the **committed** mix
+     * (not always the default). Opening while already open is a no-op so an
+     * edited draft is never clobbered.
+     */
     fun onOpenUsageSheet() {
-        _uiState.update {
-            if (it.isUsageSheetOpen) it else it.copy(isUsageSheetOpen = true, draftUsageMix = it.usageMix)
-        }
+        val current = _uiState.value
+        if (current.isUsageSheetOpen) return
+        val editor = UsageMixEditor(initialMix = current.usageMix)
+        mixEditor = editor
+        _uiState.update { it.copy(isUsageSheetOpen = true, draftUsageMix = editor.mix) }
     }
 
-    fun onDraftMixChanged(mix: UsageMix) {
-        _uiState.update { it.copy(draftUsageMix = mix) }
+    /** One slider change event; the editor applies the basis-snapshot rule. */
+    fun onUsageSliderChanged(key: UsageMixEditor.Key, value: Int) {
+        val editor = mixEditor ?: return
+        editor.changeMix(key, value)
+        _uiState.update { it.copy(draftUsageMix = editor.mix) }
     }
 
+    /** The user let go of a slider: the editor drops its basis. */
+    fun onUsageSliderFinished() {
+        mixEditor?.finishChange()
+    }
+
+    /** Reset restores exactly 65/25/10 in the draft. */
+    fun onResetUsageMix() {
+        val editor = mixEditor ?: return
+        editor.reset()
+        _uiState.update { it.copy(draftUsageMix = editor.mix) }
+    }
+
+    /** Commits the draft and closes the sheet. */
     fun onApplyMix() {
+        val committed = mixEditor?.mix
+        mixEditor = null
         _uiState.update { state ->
-            val draft = state.draftUsageMix ?: state.usageMix
-            state.copy(usageMix = draft, draftUsageMix = null, isUsageSheetOpen = false)
+            state.copy(
+                usageMix = committed ?: state.usageMix,
+                draftUsageMix = null,
+                isUsageSheetOpen = false,
+            )
         }
     }
 
+    /** Dismiss / system Back: discard the draft. */
     fun onUsageSheetDismissed() {
-        // Discard the draft (Part 07).
+        mixEditor = null
         _uiState.update { it.copy(isUsageSheetOpen = false, draftUsageMix = null) }
     }
 

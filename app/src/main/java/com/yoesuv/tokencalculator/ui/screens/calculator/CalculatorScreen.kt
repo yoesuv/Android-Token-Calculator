@@ -59,6 +59,8 @@ import com.yoesuv.tokencalculator.adaptive.AppLayoutMode
 import com.yoesuv.tokencalculator.adaptive.AppWindowInfo
 import com.yoesuv.tokencalculator.domain.CatalogModel
 import com.yoesuv.tokencalculator.domain.PLACEHOLDER_CATALOG
+import com.yoesuv.tokencalculator.domain.UsageMix
+import com.yoesuv.tokencalculator.domain.UsageMixEditor
 import com.yoesuv.tokencalculator.ui.components.AboutSheet
 import com.yoesuv.tokencalculator.ui.components.AboutTriggerPill
 import com.yoesuv.tokencalculator.ui.components.CtaButton
@@ -170,8 +172,9 @@ fun CalculatorScreen(
             UsageCompositionSheetContent(
                 committed = state.usageMix,
                 draft = state.draftUsageMix ?: state.usageMix,
-                onDraftChanged = viewModel::onDraftMixChanged,
-                onReset = { viewModel.onDraftMixChanged(UsageMix.DEFAULT) },
+                onSliderChanged = viewModel::onUsageSliderChanged,
+                onSliderFinished = viewModel::onUsageSliderFinished,
+                onReset = viewModel::onResetUsageMix,
                 onApply = viewModel::onApplyMix,
             )
         }
@@ -549,7 +552,8 @@ private fun AddModelButton(selectedCount: Int, onClick: () -> Unit) {
 private fun UsageCompositionSheetContent(
     committed: UsageMix,
     draft: UsageMix,
-    onDraftChanged: (UsageMix) -> Unit,
+    onSliderChanged: (UsageMixEditor.Key, Int) -> Unit,
+    onSliderFinished: () -> Unit,
     onReset: () -> Unit,
     onApply: () -> Unit,
 ) {
@@ -568,23 +572,20 @@ private fun UsageCompositionSheetContent(
         MixSliderRow(
             label = stringResource(R.string.usage_cache_read),
             value = draft.cachePercent,
-            onChange = { newValue ->
-                onDraftChanged(UsageMixMath.redistribute(draft, UsageMixMath.Key.CACHE, newValue))
-            },
+            onChange = { onSliderChanged(UsageMixEditor.Key.CACHE, it) },
+            onFinished = onSliderFinished,
         )
         MixSliderRow(
             label = stringResource(R.string.usage_input),
             value = draft.inputPercent,
-            onChange = { newValue ->
-                onDraftChanged(UsageMixMath.redistribute(draft, UsageMixMath.Key.INPUT, newValue))
-            },
+            onChange = { onSliderChanged(UsageMixEditor.Key.INPUT, it) },
+            onFinished = onSliderFinished,
         )
         MixSliderRow(
             label = stringResource(R.string.usage_output),
             value = draft.outputPercent,
-            onChange = { newValue ->
-                onDraftChanged(UsageMixMath.redistribute(draft, UsageMixMath.Key.OUTPUT, newValue))
-            },
+            onChange = { onSliderChanged(UsageMixEditor.Key.OUTPUT, it) },
+            onFinished = onSliderFinished,
         )
 
         Spacer(Modifier.height(16.dp))
@@ -602,7 +603,12 @@ private fun UsageCompositionSheetContent(
 }
 
 @Composable
-private fun MixSliderRow(label: String, value: Int, onChange: (Int) -> Unit) {
+private fun MixSliderRow(
+    label: String,
+    value: Int,
+    onChange: (Int) -> Unit,
+    onFinished: () -> Unit,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             label,
@@ -619,6 +625,7 @@ private fun MixSliderRow(label: String, value: Int, onChange: (Int) -> Unit) {
     Slider(
         value = value.toFloat(),
         onValueChange = { onChange(it.roundToInt()) },
+        onValueChangeFinished = { onFinished() },
         valueRange = 0f..100f,
     )
 }

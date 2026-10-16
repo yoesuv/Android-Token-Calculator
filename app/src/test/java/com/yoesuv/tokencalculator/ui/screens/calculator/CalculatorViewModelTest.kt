@@ -2,6 +2,8 @@ package com.yoesuv.tokencalculator.ui.screens.calculator
 
 import androidx.lifecycle.ViewModel
 import com.yoesuv.tokencalculator.domain.PLACEHOLDER_CATALOG
+import com.yoesuv.tokencalculator.domain.UsageMix
+import com.yoesuv.tokencalculator.domain.UsageMixEditor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -11,6 +13,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -68,20 +71,36 @@ class CalculatorViewModelTest {
         assertTrue(s.isUsageSheetOpen)
         assertEquals(UsageMix.DEFAULT, s.draftUsageMix)
         // Opening twice must not clobber an edited draft.
-        vm.onDraftMixChanged(UsageMix(10, 80, 10))
+        vm.onUsageSliderChanged(UsageMixEditor.Key.INPUT, 80)
+        val afterEdit = vm.uiState.value.draftUsageMix
+        assertNotNull(afterEdit)
+        assertFalse(UsageMix.DEFAULT == afterEdit)
         vm.onOpenUsageSheet()
-        assertEquals(UsageMix(10, 80, 10), vm.uiState.value.draftUsageMix)
+        assertEquals(afterEdit, vm.uiState.value.draftUsageMix)
+    }
+
+    @Test
+    fun `slider events drive the draft through the editor`() {
+        val vm = newVm()
+        vm.onOpenUsageSheet()
+        vm.onUsageSliderChanged(UsageMixEditor.Key.INPUT, 80)
+        // Basis-snapshot rule: remainder 20 split 65:10 => round(20*65/75)=17 : 3.
+        assertEquals(UsageMix(17, 80, 3), vm.uiState.value.draftUsageMix)
+        vm.onUsageSliderFinished()
+        vm.onUsageSliderChanged(UsageMixEditor.Key.OUTPUT, 5)
+        // New basis is 17/80/3: remainder 95 split 17:80 => round(95*17/97)=17 : 78.
+        assertEquals(UsageMix(17, 78, 5), vm.uiState.value.draftUsageMix)
     }
 
     @Test
     fun `applying commits the draft and closes the sheet`() {
         val vm = newVm()
         vm.onOpenUsageSheet()
-        vm.onDraftMixChanged(UsageMix(20, 70, 10))
+        vm.onUsageSliderChanged(UsageMixEditor.Key.CACHE, 50)
         vm.onApplyMix()
         val s = vm.uiState.value
         assertFalse(s.isUsageSheetOpen)
-        assertEquals(UsageMix(20, 70, 10), s.usageMix)
+        assertEquals(UsageMix(50, 36, 14), s.usageMix)
         assertNull(s.draftUsageMix)
     }
 
@@ -89,12 +108,29 @@ class CalculatorViewModelTest {
     fun `dismissing the sheet discards the draft`() {
         val vm = newVm()
         vm.onOpenUsageSheet()
-        vm.onDraftMixChanged(UsageMix(20, 70, 10))
+        vm.onUsageSliderChanged(UsageMixEditor.Key.CACHE, 50)
         vm.onUsageSheetDismissed()
         val s = vm.uiState.value
         assertFalse(s.isUsageSheetOpen)
         assertNull(s.draftUsageMix)
         assertEquals(UsageMix.DEFAULT, s.usageMix)
+    }
+
+    @Test
+    fun `reset restores the draft to exactly 65-25-10`() {
+        val vm = newVm()
+        vm.onOpenUsageSheet()
+        vm.onUsageSliderChanged(UsageMixEditor.Key.OUTPUT, 90)
+        vm.onResetUsageMix()
+        assertEquals(UsageMix.DEFAULT, vm.uiState.value.draftUsageMix)
+    }
+
+    @Test
+    fun `slider events before opening the sheet are ignored`() {
+        val vm = newVm()
+        vm.onUsageSliderChanged(UsageMixEditor.Key.CACHE, 10)
+        assertNull(vm.uiState.value.draftUsageMix)
+        assertEquals(UsageMix.DEFAULT, vm.uiState.value.usageMix)
     }
 
     @Test
