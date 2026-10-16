@@ -9,6 +9,8 @@
 
     <!-- Calculator screen -->
     <string name="balance_label">Balance</string>
+    <string name="balance_out_of_range">This amount exceeds the safe limit for %1$s and may produce inaccurate estimates. Enter a smaller amount or switch to a currency with higher precision.</string>
+    <string name="balance_help">Adjust this amount to compare model costs against your balance.</string>
     <string name="currency_idr">IDR</string>
     <string name="currency_usd">USD</string>
     <string name="usage_mix_label">Usage mix</string>

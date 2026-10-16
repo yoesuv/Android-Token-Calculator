@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items as listItems
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
@@ -47,29 +48,59 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.yoesuv.tokencalculator.R
 import com.yoesuv.tokencalculator.adaptive.AppLayoutMode
 import com.yoesuv.tokencalculator.adaptive.AppWindowInfo
+import com.yoesuv.tokencalculator.data.CurrencyPreferenceStore
+import com.yoesuv.tokencalculator.data.ExchangeRateStore
+import com.yoesuv.tokencalculator.domain.CURRENCIES
 import com.yoesuv.tokencalculator.domain.CatalogModel
 import com.yoesuv.tokencalculator.domain.PLACEHOLDER_CATALOG
 import com.yoesuv.tokencalculator.domain.UsageMix
 import com.yoesuv.tokencalculator.domain.UsageMixEditor
+import com.yoesuv.tokencalculator.domain.currencyConfig
 import com.yoesuv.tokencalculator.ui.components.AboutSheet
 import com.yoesuv.tokencalculator.ui.components.AboutTriggerPill
 import com.yoesuv.tokencalculator.ui.components.CtaButton
 import com.yoesuv.tokencalculator.ui.components.sectionShadow
 import com.yoesuv.tokencalculator.ui.components.solidFocusRing
 import com.yoesuv.tokencalculator.ui.components.ThemeTogglePill
+import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 
 private const val ADD_MODEL_MAX = 5
+
+/**
+ * Part 03 — the screen supplies the real DataStore-backed persistence
+ * seams to the ViewModel (currency + cached FX table); the ViewModel's
+ * no-op defaults keep unit tests Application-free.
+ */
+private val calculatorViewModelFactory = viewModelFactory {
+    initializer {
+        val context = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
+            ?: error("Application context is required for CalculatorViewModel")
+        CalculatorViewModel(
+            readPersistedRates = { ExchangeRateStore.readPersistedRates(context) },
+            persistRates = { rates -> ExchangeRateStore.persistRates(context, rates) },
+            readCurrency = { CurrencyPreferenceStore.currency(context).first() },
+            setCurrency = { code -> CurrencyPreferenceStore.setCurrency(context, code) },
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,7 +111,7 @@ fun CalculatorScreen(
     onToggleTheme: () -> Unit,
     onOpenAddModels: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: CalculatorViewModel = viewModel(),
+    viewModel: CalculatorViewModel = viewModel(factory = calculatorViewModelFactory),
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -107,11 +138,11 @@ fun CalculatorScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.padding(end = 12.dp),
                     ) {
-                        listOf("IDR", "USD").forEach { currency ->
+                        CURRENCIES.forEach { currency ->
                             FilterChip(
-                                selected = state.currency == currency,
-                                onClick = { viewModel.onCurrencyChanged(currency) },
-                                label = { Text(currency) },
+                                selected = state.currency == currency.code,
+                                onClick = { viewModel.onCurrencyChanged(currency.code) },
+                                label = { Text(currency.code) },
                             )
                         }
                         Spacer(Modifier.width(8.dp))
@@ -215,6 +246,7 @@ private fun CalculatorStacked(
             BalanceCard(
                 state = state,
                 onBalanceChange = viewModel::onBalanceTextChanged,
+                onBalanceFocusChanged = viewModel::onBalanceFocusChanged,
             )
         }
         item {
@@ -268,7 +300,7 @@ private fun CalculatorTwoPane(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            BalanceCard(state = state, onBalanceChange = viewModel::onBalanceTextChanged)
+            BalanceCard(state = state, onBalanceChange = viewModel::onBalanceTextChanged, onBalanceFocusChanged = viewModel::onBalanceFocusChanged)
             UsageMixCard(mix = state.usageMix, onEdit = viewModel::onOpenUsageSheet)
             AddModelButton(
                 selectedCount = state.selectedModels.size,
@@ -356,7 +388,7 @@ private fun CalculatorTabletop(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            BalanceCard(state = state, onBalanceChange = viewModel::onBalanceTextChanged)
+            BalanceCard(state = state, onBalanceChange = viewModel::onBalanceTextChanged, onBalanceFocusChanged = viewModel::onBalanceFocusChanged)
             UsageMixCard(mix = state.usageMix, onEdit = viewModel::onOpenUsageSheet)
             Spacer(Modifier.weight(1f))
             AddModelButton(
@@ -371,18 +403,49 @@ private fun CalculatorTabletop(
 // Shared pieces
 // ---------------------------------------------------------------------------
 
+/**
+ * Balance section (Vite `ModelBalanceSection`): the currency symbol renders
+ * as a separate visual prefix; the field itself carries only the digits —
+ * raw while focused (cursor behaves), locale-grouped when not. The keyboard
+ * matches the currency's fraction digits (IDR digits only, USD decimal).
+ */
 @Composable
-private fun BalanceCard(state: CalculatorUiState, onBalanceChange: (String) -> Unit) {
+private fun BalanceCard(
+    state: CalculatorUiState,
+    onBalanceChange: (String) -> Unit,
+    onBalanceFocusChanged: (Boolean) -> Unit,
+) {
+    val config = currencyConfig(state.currency)
     OutlinedTextField(
-        value = state.balanceText,
+        value = state.balanceInputText,
         onValueChange = onBalanceChange,
         modifier = Modifier
             .fillMaxWidth()
-            .solidFocusRing(),
+            .solidFocusRing()
+            .onFocusChanged { onBalanceFocusChanged(it.isFocused) },
         label = { Text(stringResource(R.string.balance_label)) },
-        prefix = { Text("${state.currency} ") },
+        prefix = { Text("${state.balanceSymbol} ") },
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (config.isDecimalKeyboard) KeyboardType.Decimal else KeyboardType.Number,
+        ),
         singleLine = true,
     )
+    Text(
+        stringResource(R.string.balance_help),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+    if (state.isBalanceOutOfRange) {
+        Text(
+            stringResource(R.string.balance_out_of_range, config.displayName),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
 }
 
 @Composable

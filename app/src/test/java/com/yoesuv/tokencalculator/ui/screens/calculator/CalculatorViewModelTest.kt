@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import com.yoesuv.tokencalculator.domain.PLACEHOLDER_CATALOG
 import com.yoesuv.tokencalculator.domain.UsageMix
 import com.yoesuv.tokencalculator.domain.UsageMixEditor
+import com.yoesuv.tokencalculator.domain.defaultBalanceFor
+import com.yoesuv.tokencalculator.domain.makeFx
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -34,7 +36,13 @@ class CalculatorViewModelTest {
     fun `initial state carries defaults and the placeholder selection`() {
         val state = newVm().uiState.value
         assertEquals("IDR", state.currency)
-        assertEquals("15.000.000", state.balanceText)
+        // Untouched placeholder: ≈ USD 1 at the fallback rate (17920 IDR).
+        assertEquals(
+            defaultBalanceFor(makeFx("IDR", emptyMap())),
+            state.balanceDisplayText,
+        )
+        assertNull(state.balanceInput)
+        assertEquals("Rp", state.balanceSymbol)
         assertEquals(
             listOf(PLACEHOLDER_CATALOG.first().id, PLACEHOLDER_CATALOG[1].id),
             state.selectedModels.map { it.id },
@@ -48,11 +56,14 @@ class CalculatorViewModelTest {
     @Test
     fun `balance text and currency update via events`() {
         val vm = newVm()
-        vm.onBalanceTextChanged("99.000")
+        vm.onBalanceTextChanged("99000")
         vm.onCurrencyChanged("USD")
         val s = vm.uiState.value
-        assertEquals("99.000", s.balanceText)
+        // The stored amount survives a display-currency switch (display conversion only).
+        assertEquals("99000", s.balanceInput)
+        assertEquals("IDR", s.balanceInputCurrency)
         assertEquals("USD", s.currency)
+        assertEquals("5.52", s.balanceDisplayText)
     }
 
     @Test
