@@ -1,5 +1,8 @@
 package com.yoesuv.tokencalculator.ui.screens.calculator
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items as listItems
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -25,6 +29,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +50,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
@@ -85,6 +92,7 @@ import com.yoesuv.tokencalculator.domain.ratePerUSD
 import com.yoesuv.tokencalculator.ui.ModelSelectionStore
 import com.yoesuv.tokencalculator.ui.SelectionStatus
 import com.yoesuv.tokencalculator.ui.components.AboutSheet
+import com.yoesuv.tokencalculator.ui.components.ProviderMark
 import com.yoesuv.tokencalculator.ui.components.AdaptiveCalculatorTopBar
 import com.yoesuv.tokencalculator.ui.components.CtaButton
 import com.yoesuv.tokencalculator.ui.components.sectionShadow
@@ -308,7 +316,9 @@ private fun CalculatorStacked(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        item { Spacer(Modifier.height(8.dp)) }
         item {
             BalanceCard(
                 state = state,
@@ -480,6 +490,34 @@ private fun CalculatorTabletop(
 // ---------------------------------------------------------------------------
 // Shared pieces
 // ---------------------------------------------------------------------------
+/**
+ * Dark-mode card surface. In light mode we use the default ElevatedCard
+ * surface so the tonal elevation stays consistent with the rest of the app;
+ * in dark mode we lift the card slightly above `surface` so it does not
+ * blend into the background.
+ */
+@Composable
+private fun elevatedCardColor(): Color {
+    return if (isSystemInDarkTheme()) {
+        Color(0xFF2A2925)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+}
+
+@Composable
+private fun Modifier.elevatedCardBorder(shape: Shape): Modifier {
+    return if (isSystemInDarkTheme()) {
+        this.border(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant,
+            shape = shape,
+        )
+    } else {
+        this
+    }
+}
+
 
 /**
  * Balance section (Vite `ModelBalanceSection`): the currency symbol renders
@@ -494,35 +532,47 @@ private fun BalanceCard(
     onBalanceFocusChanged: (Boolean) -> Unit,
 ) {
     val config = currencyConfig(state.currency)
-    OutlinedTextField(
-        value = state.balanceInputText,
-        onValueChange = onBalanceChange,
+    ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
-            .solidFocusRing()
-            .onFocusChanged { onBalanceFocusChanged(it.isFocused) },
-        label = { Text(stringResource(R.string.balance_label)) },
-        prefix = { Text("${state.balanceSymbol} ") },
-        keyboardOptions = KeyboardOptions(
-            keyboardType = if (config.isDecimalKeyboard) KeyboardType.Decimal else KeyboardType.Number,
-        ),
-        singleLine = true,
-    )
-    Text(
-        stringResource(R.string.balance_help),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 4.dp),
-    )
-    if (state.isBalanceOutOfRange) {
-        Text(
-            stringResource(R.string.balance_out_of_range, config.displayName),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { liveRegion = LiveRegionMode.Polite },
-        )
+            .padding(horizontal = 16.dp)
+            .sectionShadow()
+            .elevatedCardBorder(shape = RoundedCornerShape(16.dp)),
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            OutlinedTextField(
+                value = state.balanceInputText,
+                onValueChange = onBalanceChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .solidFocusRing()
+                    .onFocusChanged { onBalanceFocusChanged(it.isFocused) },
+                label = { Text(stringResource(R.string.balance_label)) },
+                prefix = { Text("${state.balanceSymbol} ") },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (config.isDecimalKeyboard) KeyboardType.Decimal else KeyboardType.Number,
+                ),
+                singleLine = true,
+            )
+            Text(
+                stringResource(R.string.balance_help),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            if (state.isBalanceOutOfRange) {
+                Text(
+                    stringResource(R.string.balance_out_of_range, config.displayName),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+        }
     }
 }
 
@@ -531,23 +581,25 @@ private fun UsageMixCard(mix: UsageMix, onEdit: () -> Unit) {
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 16.dp)
             .sectionShadow(),
+        shape = RoundedCornerShape(16.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(vertical = 8.dp),
+                modifier = Modifier.weight(1f),
             ) {
                 Text(
                     stringResource(R.string.usage_mix_label),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
                     stringResource(
                         R.string.usage_mix_summary,
@@ -555,7 +607,7 @@ private fun UsageMixCard(mix: UsageMix, onEdit: () -> Unit) {
                         mix.inputPercent,
                         mix.outputPercent,
                     ),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleMedium,
                 )
             }
             TextButton(onClick = onEdit) { Text(stringResource(R.string.edit)) }
@@ -618,37 +670,44 @@ private fun ModelCard(
         onClick = onOpenDetails,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .sectionShadow()
+            .elevatedCardBorder(shape = RoundedCornerShape(20.dp)),
+        shape = RoundedCornerShape(20.dp),
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    model.displayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
+                ProviderMark(provider = model.provider)
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        model.displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        model.provider,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 IconButton(
                     onClick = onRemove,
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = removeLabel,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            Text(
-                model.provider,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-            CoverageText(
+            Spacer(Modifier.height(16.dp))
+            CoverageBlock(
                 label = stringResource(R.string.estimated_coverage),
                 coverage = Pricing.coverageFor(env.balanceUsd, model, env.usageMix),
             )
-            Spacer(Modifier.height(8.dp))
-            PriceRow(R.string.input_price, formatPriceInfo(model, PriceKind.INPUT, env.fx))
-            PriceRow(R.string.output_price, formatPriceInfo(model, PriceKind.OUTPUT, env.fx))
+            Spacer(Modifier.height(12.dp))
+            PriceRowCompact(R.string.input_price, formatPriceInfo(model, PriceKind.INPUT, env.fx))
+            PriceRowCompact(R.string.output_price, formatPriceInfo(model, PriceKind.OUTPUT, env.fx))
         }
     }
 }
@@ -659,47 +718,60 @@ private fun ModelCard(
  * Unavailable render their own words (never a zero sentinel — Part 02).
  */
 @Composable
-private fun CoverageText(
+private fun CoverageBlock(
     label: String,
     coverage: CoverageResult,
 ) {
-    Column {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(12.dp),
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
         )
-        when (coverage) {
-            is CoverageResult.Paid -> {
-                val tokens = TokenFormat.formatTokenCount(coverage.tokens)
-                Row(verticalAlignment = Alignment.Bottom) {
+        CoverageValue(coverage)
+    }
+}
+
+@Composable
+private fun CoverageValue(coverage: CoverageResult) {
+    when (coverage) {
+        is CoverageResult.Paid -> {
+            val tokens = TokenFormat.formatTokenCount(coverage.tokens)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    tokens.value,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                if (tokens.unit.isNotEmpty()) {
+                    Spacer(Modifier.width(4.dp))
                     Text(
-                        tokens.value,
-                        style = MaterialTheme.typography.headlineSmall,
+                        tokens.unit,
+                        style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(bottom = 3.dp),
                     )
-                    if (tokens.unit.isNotEmpty()) {
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            tokens.unit,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(bottom = 3.dp),
-                        )
-                    }
                 }
             }
-            CoverageResult.Unlimited -> Text(
-                stringResource(R.string.coverage_unlimited),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            CoverageResult.Unavailable -> Text(
-                stringResource(R.string.coverage_unavailable),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
         }
+        CoverageResult.Unlimited -> Text(
+            stringResource(R.string.coverage_unlimited),
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        CoverageResult.Unavailable -> Text(
+            stringResource(R.string.coverage_unavailable),
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 
@@ -726,15 +798,35 @@ private fun PriceRow(labelRes: Int, price: String) {
 }
 
 @Composable
+private fun PriceRowCompact(labelRes: Int, price: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(labelRes),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            stringResource(R.string.price_per_1m, price),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+@Composable
 private fun AddModelButton(selectedCount: Int, onClick: () -> Unit) {
     val atLimit = selectedCount >= CatalogContract.MAX_SELECTED
-    Column {
-        CtaButton(
+    Column(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        OutlinedButton(
             onClick = onClick,
             enabled = !atLimit,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
         ) {
             Text(stringResource(R.string.add_model_count, selectedCount, CatalogContract.MAX_SELECTED))
         }
