@@ -46,7 +46,6 @@ import com.yoesuv.tokencalculator.domain.formatPriceInfo
 import com.yoesuv.tokencalculator.domain.formatModalities
 import com.yoesuv.tokencalculator.domain.formatTokens
 import com.yoesuv.tokencalculator.domain.parsePriceInput
-import com.yoesuv.tokencalculator.domain.priceInfoDetails
 import com.yoesuv.tokencalculator.domain.sanitizeBalanceInput
 
 /**
@@ -301,20 +300,3 @@ fun DetailRow(label: String, value: String) {
     }
 }
 
-/** Details price row — label resource + converted money value ("—" when unpublished). */
-@Composable
-fun PriceFactRow(labelRes: Int, value: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(stringResource(labelRes), style = MaterialTheme.typography.bodyMedium)
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}

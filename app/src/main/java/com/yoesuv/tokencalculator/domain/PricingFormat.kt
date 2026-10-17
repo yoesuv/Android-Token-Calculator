@@ -7,21 +7,6 @@ import java.util.Locale
 internal const val NOT_PUBLISHED = "—"
 
 /**
- * Default FX for details-sheet price rows — USD at registry fallback rates.
- * The calculator's live currency selection (Part 05) will replace this
- * constant; the shared store publishes the real FX table meanwhile.
- */
-private val DETAILS_FX: Fx = makeFx("USD", emptyMap())
-
-/**
- * Details-sheet convenience: the per-1M price row for one kind, priced in
- * USD (registry fallback rate). Part 05 replaces [DETAILS_FX] with the
- * active currency so the rows re-price with the calculator.
- */
-fun priceInfoDetails(model: PricedModel, kind: PriceKind): String =
-    formatPriceInfo(model, kind, DETAILS_FX)
-
-/**
  * Display-side pricing helpers — the Vite `src/lib/pricing.ts` port section
  * that turns catalog cents into localized money strings. Pure domain logic
  * (`Pricing.kt`) decides the USD figure; these helpers decide how it prints.

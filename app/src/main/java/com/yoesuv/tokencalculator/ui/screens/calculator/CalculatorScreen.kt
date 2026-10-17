@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -33,6 +34,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -55,9 +57,14 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -65,6 +72,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.yoesuv.tokencalculator.R
 import com.yoesuv.tokencalculator.adaptive.AppLayoutMode
 import com.yoesuv.tokencalculator.adaptive.AppWindowInfo
+import com.yoesuv.tokencalculator.adaptive.HeightSizeClass
+import com.yoesuv.tokencalculator.adaptive.WidthSizeClass
 import com.yoesuv.tokencalculator.data.CurrencyPreferenceStore
 import com.yoesuv.tokencalculator.data.ExchangeRateStore
 import com.yoesuv.tokencalculator.domain.CURRENCIES
@@ -239,22 +248,41 @@ fun CalculatorScreen(
         )
     }
 
-    // Part 07: usage composition is a modal sheet, never a route.
+    // Part 07: usage composition is a modal sheet or dialog, never a route.
+    // Landscape (height-limited, width sufficient) and Expanded width use a
+    // centered dialog; portrait/folded/compact keep the bottom sheet.
     if (state.isUsageSheetOpen) {
-        val sheetState = rememberModalBottomSheetState()
-        LaunchedEffect(Unit) { sheetState.expand() }
-        ModalBottomSheet(
-            onDismissRequest = viewModel::onUsageSheetDismissed,
-            sheetState = sheetState,
-        ) {
-            UsageCompositionSheetContent(
+        val usage = @Composable { modifier: Modifier ->
+            UsageCompositionContent(
                 committed = state.usageMix,
                 draft = state.draftUsageMix ?: state.usageMix,
                 onSliderChanged = viewModel::onUsageSliderChanged,
                 onSliderFinished = viewModel::onUsageSliderFinished,
                 onReset = viewModel::onResetUsageMix,
                 onApply = viewModel::onApplyMix,
+                onDismiss = viewModel::onUsageSheetDismissed,
+                modifier = modifier,
             )
+        }
+        val useDialog = windowInfo.sizeClass.widthSizeClass == WidthSizeClass.Expanded ||
+            (
+                windowInfo.mode == AppLayoutMode.Stacked &&
+                    windowInfo.sizeClass.heightSizeClass == HeightSizeClass.Compact &&
+                    windowInfo.widthDp >= 480
+                )
+        if (useDialog) {
+            UsageCompositionDialogHost(onDismiss = viewModel::onUsageSheetDismissed) {
+                usage(Modifier.widthIn(max = 560.dp))
+            }
+        } else {
+            val sheetState = rememberModalBottomSheetState()
+            LaunchedEffect(Unit) { sheetState.expand() }
+            ModalBottomSheet(
+                onDismissRequest = viewModel::onUsageSheetDismissed,
+                sheetState = sheetState,
+            ) {
+                usage(Modifier)
+            }
         }
     }
 
@@ -608,6 +636,8 @@ private fun ModelCard(
     onOpenDetails: () -> Unit,
     onRemove: () -> Unit,
 ) {
+    // Accessible per-model label per Part 06 ("such as Remove Model A").
+    val removeLabel = stringResource(R.string.remove_model_name, model.displayName)
     ElevatedCard(
         onClick = onOpenDetails,
         modifier = Modifier
@@ -626,7 +656,7 @@ private fun ModelCard(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.remove_model),
+                        contentDescription = removeLabel,
                     )
                 }
             }
@@ -706,7 +736,9 @@ private fun PriceRow(labelRes: Int, price: String) {
     ) {
         Icon(
             imageVector = Icons.Filled.Info,
-            contentDescription = stringResource(labelRes),
+            // Decorative: the adjacent text carries the label (Part 09 — no
+            // duplicate announcement for TalkBack).
+            contentDescription = null,
             modifier = Modifier.height(14.dp).width(14.dp),
         )
         Spacer(Modifier.width(4.dp))
@@ -719,39 +751,80 @@ private fun PriceRow(labelRes: Int, price: String) {
 
 @Composable
 private fun AddModelButton(selectedCount: Int, onClick: () -> Unit) {
-    CtaButton(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-    ) {
-        Text(stringResource(R.string.add_model_count, selectedCount, CatalogContract.MAX_SELECTED))
+    val atLimit = selectedCount >= CatalogContract.MAX_SELECTED
+    Column {
+        CtaButton(
+            onClick = onClick,
+            enabled = !atLimit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+        ) {
+            Text(stringResource(R.string.add_model_count, selectedCount, CatalogContract.MAX_SELECTED))
+        }
+        if (atLimit) {
+            Text(
+                stringResource(R.string.model_limit_reached, CatalogContract.MAX_SELECTED),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
     }
 }
 
 // ---------------------------------------------------------------------------
-// Usage composition sheet content (Part 07 skeleton — draft sliders)
+// Usage composition content (Part 07 — shared by the portrait sheet and the
+// landscape/Expanded centered dialog; draft sliders)
 // ---------------------------------------------------------------------------
 
+/**
+ * The usage editor body: three draft sliders (label + live percent on the
+ * label row), the total/redistribution notes, and the Reset/Apply pair.
+ * Apply is disabled until the draft differs from the committed mix; both
+ * hosts discard the draft on dismiss (the editor lives in the ViewModel and
+ * is dropped by onUsageSheetDismissed).
+ */
 @Composable
-private fun UsageCompositionSheetContent(
+private fun UsageCompositionContent(
     committed: UsageMix,
     draft: UsageMix,
     onSliderChanged: (UsageMixEditor.Key, Int) -> Unit,
     onSliderFinished: () -> Unit,
     onReset: () -> Unit,
     onApply: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp)
             .padding(bottom = 24.dp),
     ) {
-        Text(
-            stringResource(R.string.usage_composition_title),
-            style = MaterialTheme.typography.titleLarge,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.usage_composition_title),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    stringResource(R.string.usage_composition_description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.close),
+                )
+            }
+        }
         Spacer(Modifier.height(8.dp))
 
         MixSliderRow(
@@ -773,6 +846,30 @@ private fun UsageCompositionSheetContent(
             onFinished = onSliderFinished,
         )
 
+        Spacer(Modifier.height(12.dp))
+        Text(
+            stringResource(
+                R.string.usage_total_percent,
+                draft.cachePercent + draft.inputPercent + draft.outputPercent,
+            ),
+            style = MaterialTheme.typography.labelLarge,
+        )
+        Text(
+            stringResource(R.string.usage_redistribution_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            stringResource(
+                R.string.usage_default_note,
+                UsageMix.DEFAULT.cachePercent,
+                UsageMix.DEFAULT.inputPercent,
+                UsageMix.DEFAULT.outputPercent,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
         Spacer(Modifier.height(16.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -783,6 +880,32 @@ private fun UsageCompositionSheetContent(
             CtaButton(onClick = onApply, enabled = draft != committed) {
                 Text(stringResource(R.string.apply))
             }
+        }
+    }
+}
+
+/**
+ * Centered dialog host for the usage editor (landscape height-limited and
+ * Expanded width). `Dialog(properties = usePlatformDefaultWidth = false)`
+ * so the 560 dp cap from the caller governs, and system Back dismisses
+ * (onDismissRequest = discard draft, never navigate away from the screen).
+ */
+@Composable
+private fun UsageCompositionDialogHost(
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.padding(24.dp),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+        ) {
+            Column(Modifier.verticalScroll(rememberScrollState())) { content() }
         }
     }
 }
@@ -803,14 +926,23 @@ private fun MixSliderRow(
         Text(
             stringResource(R.string.usage_percent, value),
             style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.width(56.dp),
+            modifier = Modifier
+                .width(56.dp)
+                // Announce value changes without re-reading the whole row
+                // (Part 09: announce slider values and changes accessibly).
+                .semantics { liveRegion = LiveRegionMode.Polite },
             textAlign = TextAlign.End,
         )
     }
+    val percentText = stringResource(R.string.usage_percent, value)
     Slider(
         value = value.toFloat(),
         onValueChange = { onChange(it.roundToInt()) },
         onValueChangeFinished = { onFinished() },
         valueRange = 0f..100f,
+        modifier = Modifier.semantics {
+            contentDescription = label
+            stateDescription = percentText
+        },
     )
 }

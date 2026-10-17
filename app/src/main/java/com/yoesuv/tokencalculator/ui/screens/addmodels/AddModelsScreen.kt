@@ -6,15 +6,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -56,6 +59,8 @@ import com.yoesuv.tokencalculator.adaptive.AppWindowInfo
 import com.yoesuv.tokencalculator.data.CurrencyPreferenceStore
 import com.yoesuv.tokencalculator.domain.CatalogContract
 import com.yoesuv.tokencalculator.domain.CatalogModel
+import com.yoesuv.tokencalculator.domain.Fx
+import com.yoesuv.tokencalculator.domain.PriceOverrideMap
 import com.yoesuv.tokencalculator.domain.SelectionState
 import com.yoesuv.tokencalculator.domain.makeFx
 import com.yoesuv.tokencalculator.ui.SelectionStatus
@@ -197,24 +202,81 @@ fun AddModelsScreen(
         }
     }
 
-    // Model details: modal sheet (Part 08).
+    // Model details: modal sheet on compact (portrait phone / folded /
+    // tabletop), and a details pane beside the list in TwoPane (Part 08:
+    // "a details pane beside it"; foldable unfolded Expanded = list-detail).
     state.detailsModelId?.let { modelId ->
-        val sheetState = rememberModalBottomSheetState()
-        LaunchedEffect(Unit) { sheetState.expand() }
-        ModalBottomSheet(
-            onDismissRequest = viewModel::onDetailsDismissed,
-            sheetState = sheetState,
-        ) {
-            ModelDetailsContent(
-                model = selectionStore.modelById(modelId),
+        if (windowInfo.mode == AppLayoutMode.TwoPane) {
+            AddModelsDetailsPane(
+                modelId = modelId,
                 fx = fx,
                 priceOverrides = priceOverrides,
-                onSavePrice = { kind, cents ->
-                    selectionStore.setPriceOverride(modelId, kind, cents)
-                },
-                onDismiss = viewModel::onDetailsDismissed,
+                onClose = viewModel::onDetailsDismissed,
+                store = selectionStore,
             )
+        } else {
+            val sheetState = rememberModalBottomSheetState()
+            LaunchedEffect(Unit) { sheetState.expand() }
+            ModalBottomSheet(
+                onDismissRequest = viewModel::onDetailsDismissed,
+                sheetState = sheetState,
+            ) {
+                ModelDetailsContent(
+                    model = selectionStore.modelById(modelId),
+                    fx = fx,
+                    priceOverrides = priceOverrides,
+                    onSavePrice = { kind, cents ->
+                        selectionStore.setPriceOverride(modelId, kind, cents)
+                    },
+                    onDismiss = viewModel::onDetailsDismissed,
+                )
+            }
         }
+    }
+}
+
+/**
+ * Wide-layout details pane (TwoPane): the info button shows the same
+ * [ModelDetailsContent] beside the list instead of a sheet. Fixed as the
+ * trailing pane so opening it never changes the list's width or scroll
+ * position (Part 08: selection keeps the list scroll).
+ */
+@Composable
+private fun AddModelsDetailsPane(
+    modelId: String,
+    fx: Fx,
+    priceOverrides: PriceOverrideMap,
+    onClose: () -> Unit,
+    store: ModelSelectionStore,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .width(340.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(top = 8.dp, bottom = 24.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.model_details),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f).padding(start = 20.dp),
+            )
+            IconButton(onClick = onClose) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.close),
+                )
+            }
+        }
+        ModelDetailsContent(
+            model = store.modelById(modelId),
+            fx = fx,
+            priceOverrides = priceOverrides,
+            onSavePrice = { kind, cents -> store.setPriceOverride(modelId, kind, cents) },
+            onDismiss = onClose,
+        )
     }
 }
 
@@ -245,6 +307,16 @@ private fun AddModelsHeader(
                 .solidFocusRing(),
             label = { Text(stringResource(R.string.search_models)) },
             singleLine = true,
+            trailingIcon = {
+                if (state.searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { onQueryChanged("") }) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.clear_search),
+                        )
+                    }
+                }
+            },
         )
         Spacer(Modifier.height(8.dp))
         Row(
@@ -264,7 +336,7 @@ private fun AddModelsHeader(
                         trailingIcon = {
                             Icon(
                                 imageVector = Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.remove_model),
+                                contentDescription = stringResource(R.string.remove_model_name, model.displayName),
                                 modifier = Modifier.height(16.dp).width(16.dp),
                             )
                         },
@@ -330,7 +402,7 @@ private fun ModelRow(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Info,
-                    contentDescription = stringResource(R.string.model_details),
+                    contentDescription = stringResource(R.string.model_details_name, model.displayName),
                 )
             }
         }
@@ -368,7 +440,14 @@ private fun AddModelsStacked(
     viewModel: AddModelsViewModel,
 ) {
     val selectedModels = store.selectedModels(selection)
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            // Part 08: when the search keyboard opens, the IME insets shrink
+            // the list instead of covering it — query + results stay usable,
+            // and the selection lives in the store so nothing is lost.
+            .imePadding(),
+    ) {
         AddModelsHeader(
             state = state,
             selectedModels = selectedModels,
@@ -485,7 +564,7 @@ private fun AddModelsTwoPane(
                     trailingIcon = {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.remove_model),
+                            contentDescription = stringResource(R.string.remove_model_name, model.displayName),
                             modifier = Modifier.height(16.dp).width(16.dp),
                         )
                     },
