@@ -25,7 +25,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,8 +36,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,7 +73,6 @@ import com.yoesuv.tokencalculator.adaptive.HeightSizeClass
 import com.yoesuv.tokencalculator.adaptive.WidthSizeClass
 import com.yoesuv.tokencalculator.data.CurrencyPreferenceStore
 import com.yoesuv.tokencalculator.data.ExchangeRateStore
-import com.yoesuv.tokencalculator.domain.CURRENCIES
 import com.yoesuv.tokencalculator.domain.CatalogModel
 import com.yoesuv.tokencalculator.domain.SelectionState
 import com.yoesuv.tokencalculator.domain.UsageMix
@@ -95,12 +91,11 @@ import com.yoesuv.tokencalculator.domain.ratePerUSD
 import com.yoesuv.tokencalculator.ui.ModelSelectionStore
 import com.yoesuv.tokencalculator.ui.SelectionStatus
 import com.yoesuv.tokencalculator.ui.components.AboutSheet
-import com.yoesuv.tokencalculator.ui.components.AboutTriggerPill
+import com.yoesuv.tokencalculator.ui.components.AdaptiveCalculatorTopBar
 import com.yoesuv.tokencalculator.ui.components.CtaButton
 import com.yoesuv.tokencalculator.ui.components.sectionShadow
 import com.yoesuv.tokencalculator.ui.components.solidFocusRing
 import com.yoesuv.tokencalculator.ui.components.ModelDetailsContent
-import com.yoesuv.tokencalculator.ui.components.ThemeTogglePill
 import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 
@@ -164,32 +159,13 @@ fun CalculatorScreen(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.calculator)) },
-                actions = {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(end = 12.dp),
-                    ) {
-                        CURRENCIES.forEach { currency ->
-                            FilterChip(
-                                selected = state.currency == currency.code,
-                                onClick = { viewModel.onCurrencyChanged(currency.code) },
-                                label = { Text(currency.code) },
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        ThemeTogglePill(
-                            darkTheme = darkTheme,
-                            onToggle = onToggleTheme,
-                        )
-                        AboutTriggerPill(onClick = viewModel::onOpenAbout)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
+            AdaptiveCalculatorTopBar(
+                windowInfo = windowInfo,
+                currencyCode = state.currency,
+                onCurrencyChanged = viewModel::onCurrencyChanged,
+                darkTheme = darkTheme,
+                onToggleTheme = onToggleTheme,
+                onOpenAbout = viewModel::onOpenAbout,
             )
         },
     ) { insets ->

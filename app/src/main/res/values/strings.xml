@@ -7,6 +7,12 @@
     <string name="return_to_calculator">Return to Calculator</string>
     <string name="navigate_up">Navigate up from</string>
 
+    <!-- Adaptive top bar -->
+    <string name="currency_switcher">Currency</string>
+    <string name="theme_switch_to_dark">Switch to dark theme</string>
+    <string name="theme_switch_to_light">Switch to light theme</string>
+    <string name="more_actions">More actions</string>
+
     <!-- Calculator screen -->
     <string name="balance_label">Balance</string>
     <string name="balance_out_of_range">This amount exceeds the safe limit for %1$s and may produce inaccurate estimates. Enter a smaller amount or switch to a currency with higher precision.</string>

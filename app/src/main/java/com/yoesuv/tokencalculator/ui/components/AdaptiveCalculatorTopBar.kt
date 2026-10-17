@@ -1,0 +1,252 @@
+package com.yoesuv.tokencalculator.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.yoesuv.tokencalculator.R
+import com.yoesuv.tokencalculator.adaptive.AppWindowInfo
+import com.yoesuv.tokencalculator.adaptive.HeightSizeClass
+import com.yoesuv.tokencalculator.domain.CURRENCIES
+
+/** Horizontal padding the bar applies around its content. */
+private val BarHorizontalPadding = 16.dp
+
+/** Standard bar height, and the reduced height for landscape / short windows. */
+private val BarHeightRegular = 64.dp
+private val BarHeightCompact = 56.dp
+
+/** Gap between action widgets. */
+private val ActionGap = 4.dp
+
+/**
+ * Adaptive calculator top bar — Alternative A (icon-first, width-driven tiers).
+ *
+ * One bar, four presentations picked from the width that is *actually* available
+ * after insets, padding and the title (see [TopBarTier]): wide windows keep the
+ * rich labelled layout; narrow windows shed labels before they shed actions and
+ * only fall back to an overflow menu when even icon buttons no longer fit.
+ *
+ * Fold-aware: a fully occluding vertical hinge splits the row into a title
+ * segment and an actions segment with an empty band over the hinge, so no
+ * focusable control ever sits on a hinge (Part 00).
+ *
+ * Pure chrome: reads currency + theme, reports intent. Never touches calculator
+ * state, so the ViewModel / UI-state contract is unchanged.
+ */
+@Composable
+fun AdaptiveCalculatorTopBar(
+    windowInfo: AppWindowInfo,
+    currencyCode: String,
+    onCurrencyChanged: (String) -> Unit,
+    darkTheme: Boolean,
+    onToggleTheme: () -> Unit,
+    onOpenAbout: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val fontScale = density.fontScale
+    val colors = MaterialTheme.colorScheme
+
+    // Part 00: landscape / short windows reduce vertical chrome.
+    val barHeight = if (
+        TopBarTierResolver.useCompactHeight(
+            heightSizeClassCompact = windowInfo.sizeClass.heightSizeClass == HeightSizeClass.Compact,
+        )
+    ) {
+        BarHeightCompact
+    } else {
+        BarHeightRegular
+    }
+
+    val safeInsets = WindowInsets.safeDrawing.only(
+        WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+    )
+    // Hinge bounds are absolute window pixels; the bar's content box starts
+    // after the left inset and its own padding, so rebase onto that.
+    val contentLeftInsetDp = with(density) {
+        safeInsets.getLeft(this, layoutDirection).toDp().value.toInt() +
+            BarHorizontalPadding.value.toInt()
+    }
+
+    Surface(color = colors.surface, modifier = modifier.fillMaxWidth()) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(safeInsets),
+        ) {
+            // Measure the real width instead of trusting the size class: cutouts,
+            // insets and multi-window shrink it below what the class implies.
+            val contentWidthDp = (maxWidth - BarHorizontalPadding * 2).value.toInt().coerceAtLeast(0)
+            val hinge = remember(contentWidthDp, windowInfo.fold, layoutDirection) {
+                if (layoutDirection == LayoutDirection.Ltr) {
+                    TopBarHinge.gap(
+                        fold = windowInfo.fold,
+                        density = windowInfo.density,
+                        contentWidthDp = contentWidthDp,
+                        contentLeftInsetDp = contentLeftInsetDp,
+                    )
+                } else {
+                    // Hinge bounds are absolute left-based pixels; splitting an
+                    // RTL row from them would mirror the segments. Keep one row.
+                    null
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(barHeight)
+                    .padding(horizontal = BarHorizontalPadding),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val title: @Composable () -> Unit = {
+                    Text(
+                        text = stringResource(R.string.calculator),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                if (hinge != null) {
+                    // Weights are proportional to each segment's real dp width and
+                    // the hinge is a fixed spacer, so start + hinge + right ==
+                    // contentWidthDp exactly: each segment lands on its real width.
+                    Box(
+                        modifier = Modifier.weight(hinge.startDp.toFloat().coerceAtLeast(1f)),
+                        contentAlignment = Alignment.CenterStart,
+                    ) { title() }
+                    Spacer(Modifier.width(hinge.widthDp.dp))
+                    Row(
+                        modifier = Modifier.weight(
+                            (contentWidthDp - hinge.endDp).toFloat().coerceAtLeast(1f),
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(ActionGap),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Spacer(Modifier.weight(1f))
+                        BarActions(
+                            fontScale = fontScale,
+                            availableDp = (contentWidthDp - hinge.endDp).coerceAtLeast(0),
+                            currencyCode = currencyCode,
+                            onCurrencyChanged = onCurrencyChanged,
+                            darkTheme = darkTheme,
+                            onToggleTheme = onToggleTheme,
+                            onOpenAbout = onOpenAbout,
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) { title() }
+                    BarActions(
+                        fontScale = fontScale,
+                        availableDp = (contentWidthDp - TopBarTierResolver.MIN_TITLE_DP)
+                            .coerceAtLeast(0),
+                        currencyCode = currencyCode,
+                        onCurrencyChanged = onCurrencyChanged,
+                        darkTheme = darkTheme,
+                        onToggleTheme = onToggleTheme,
+                        onOpenAbout = onOpenAbout,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The action cluster for one tier. Rendered inside the bar's action slot; it
+ * never wraps and never clips — the tier guarantees the width.
+ */
+@Composable
+private fun BarActions(
+    fontScale: Float,
+    availableDp: Int,
+    currencyCode: String,
+    onCurrencyChanged: (String) -> Unit,
+    darkTheme: Boolean,
+    onToggleTheme: () -> Unit,
+    onOpenAbout: () -> Unit,
+) {
+    val tier = TopBarTierResolver.resolve(
+        availableDp = availableDp,
+        fontScale = fontScale,
+        currencyCount = CURRENCIES.size,
+    )
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(ActionGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when (tier) {
+            TopBarTier.Rich -> {
+                CurrencySegments(
+                    selectedCode = currencyCode,
+                    onCurrencyChanged = onCurrencyChanged,
+                )
+                Spacer(Modifier.width(8.dp))
+                ThemeTogglePill(darkTheme = darkTheme, onToggle = onToggleTheme)
+                AboutTriggerPill(onClick = onOpenAbout)
+            }
+
+            TopBarTier.Labeled -> {
+                CurrencySegments(
+                    selectedCode = currencyCode,
+                    onCurrencyChanged = onCurrencyChanged,
+                )
+                Spacer(Modifier.width(4.dp))
+                ThemeToggleIcon(darkTheme = darkTheme, onToggle = onToggleTheme)
+                AboutIcon(onClick = onOpenAbout)
+            }
+
+            TopBarTier.Compact -> {
+                CurrencyMenu(
+                    selectedCode = currencyCode,
+                    onCurrencyChanged = onCurrencyChanged,
+                )
+                ThemeToggleIcon(darkTheme = darkTheme, onToggle = onToggleTheme)
+                AboutIcon(onClick = onOpenAbout)
+            }
+
+            TopBarTier.Overflow -> {
+                CurrencyMenu(
+                    selectedCode = currencyCode,
+                    onCurrencyChanged = onCurrencyChanged,
+                )
+                TopBarOverflowMenu(
+                    darkTheme = darkTheme,
+                    onToggleTheme = onToggleTheme,
+                    onOpenAbout = onOpenAbout,
+                )
+            }
+        }
+    }
+}
