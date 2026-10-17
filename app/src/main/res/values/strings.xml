@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">Token Calculator</string>
-    <string name="calculator">Calculator</string>
     <string name="add_models">Add models</string>
     <string name="page_not_found">Page not found</string>
     <string name="page_not_found_description">The requested destination is not available.</string>

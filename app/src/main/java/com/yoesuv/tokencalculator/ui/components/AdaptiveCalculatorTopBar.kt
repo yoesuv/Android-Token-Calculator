@@ -24,16 +24,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.yoesuv.tokencalculator.R
 import com.yoesuv.tokencalculator.adaptive.AppWindowInfo
 import com.yoesuv.tokencalculator.adaptive.HeightSizeClass
+import com.yoesuv.tokencalculator.adaptive.WidthSizeClass
 import com.yoesuv.tokencalculator.domain.CURRENCIES
 
 /** Horizontal padding the bar applies around its content. */
 private val BarHorizontalPadding = 16.dp
+
+/** Gap between the title and the action cluster. */
+private val TitleActionGap = 8.dp
 
 /** Standard bar height, and the reduced height for landscape / short windows. */
 private val BarHeightRegular = 64.dp
@@ -71,6 +76,27 @@ fun AdaptiveCalculatorTopBar(
     val layoutDirection = LocalLayoutDirection.current
     val fontScale = density.fontScale
     val colors = MaterialTheme.colorScheme
+    val textMeasurer = rememberTextMeasurer()
+
+    // Same string as the launcher, splash and About surface, so the product
+    // name lives in exactly one resource (and follows translations).
+    val titleText = stringResource(R.string.app_name)
+    val titleStyle = MaterialTheme.typography.titleLarge
+
+    // Reserve the title's *measured* width instead of a guessed constant: the
+    // tier decision must react to the actual string, type style, font scale and
+    // locale. "Token Calculator" is 176 dp at titleLarge but "Calculator" is
+    // 109 dp — a fixed reserve is wrong for one of them.
+    val titleWidthDp = remember(titleText, titleStyle, density) {
+        with(density) {
+            textMeasurer
+                .measure(text = titleText, style = titleStyle, maxLines = 1)
+                .size.width
+                .toDp()
+                .value
+                .toInt()
+        }
+    }
 
     // Part 00: landscape / short windows reduce vertical chrome.
     val barHeight = if (
@@ -126,8 +152,8 @@ fun AdaptiveCalculatorTopBar(
             ) {
                 val title: @Composable () -> Unit = {
                     Text(
-                        text = stringResource(R.string.calculator),
-                        style = MaterialTheme.typography.titleLarge,
+                        text = titleText,
+                        style = titleStyle,
                         color = colors.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -153,6 +179,7 @@ fun AdaptiveCalculatorTopBar(
                         Spacer(Modifier.weight(1f))
                         BarActions(
                             fontScale = fontScale,
+                            widthSizeClass = windowInfo.sizeClass.widthSizeClass,
                             availableDp = (contentWidthDp - hinge.endDp).coerceAtLeast(0),
                             currencyCode = currencyCode,
                             onCurrencyChanged = onCurrencyChanged,
@@ -168,8 +195,11 @@ fun AdaptiveCalculatorTopBar(
                     ) { title() }
                     BarActions(
                         fontScale = fontScale,
-                        availableDp = (contentWidthDp - TopBarTierResolver.MIN_TITLE_DP)
-                            .coerceAtLeast(0),
+                        widthSizeClass = windowInfo.sizeClass.widthSizeClass,
+                        availableDp = (
+                            contentWidthDp - titleWidthDp -
+                                TitleActionGap.value.toInt()
+                            ).coerceAtLeast(0),
                         currencyCode = currencyCode,
                         onCurrencyChanged = onCurrencyChanged,
                         darkTheme = darkTheme,
@@ -189,6 +219,7 @@ fun AdaptiveCalculatorTopBar(
 @Composable
 private fun BarActions(
     fontScale: Float,
+    widthSizeClass: WidthSizeClass,
     availableDp: Int,
     currencyCode: String,
     onCurrencyChanged: (String) -> Unit,
@@ -200,6 +231,7 @@ private fun BarActions(
         availableDp = availableDp,
         fontScale = fontScale,
         currencyCount = CURRENCIES.size,
+        widthSizeClass = widthSizeClass,
     )
 
     Row(
