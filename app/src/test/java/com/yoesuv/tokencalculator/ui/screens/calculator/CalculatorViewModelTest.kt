@@ -1,7 +1,5 @@
 package com.yoesuv.tokencalculator.ui.screens.calculator
 
-import androidx.lifecycle.ViewModel
-import com.yoesuv.tokencalculator.domain.PLACEHOLDER_CATALOG
 import com.yoesuv.tokencalculator.domain.UsageMix
 import com.yoesuv.tokencalculator.domain.UsageMixEditor
 import com.yoesuv.tokencalculator.domain.defaultBalanceFor
@@ -33,7 +31,7 @@ class CalculatorViewModelTest {
     private fun newVm() = CalculatorViewModel()
 
     @Test
-    fun `initial state carries defaults and the placeholder selection`() {
+    fun `initial state carries defaults and an empty selection`() {
         val state = newVm().uiState.value
         assertEquals("IDR", state.currency)
         // Untouched placeholder: ≈ USD 1 at the fallback rate (17920 IDR).
@@ -43,14 +41,9 @@ class CalculatorViewModelTest {
         )
         assertNull(state.balanceInput)
         assertEquals("Rp", state.balanceSymbol)
-        assertEquals(
-            listOf(PLACEHOLDER_CATALOG.first().id, PLACEHOLDER_CATALOG[1].id),
-            state.selectedModels.map { it.id },
-        )
         assertEquals(UsageMix.DEFAULT, state.usageMix)
         assertFalse(state.isUsageSheetOpen)
         assertNull(state.detailsModelId)
-        assertFalse(state.isLoading)
     }
 
     @Test
@@ -67,15 +60,7 @@ class CalculatorViewModelTest {
     }
 
     @Test
-    fun `removing a model filters it out`() {
-        val vm = newVm()
-        val firstId = vm.uiState.value.selectedModels.first().id
-        vm.onRemoveModel(firstId)
-        assertFalse(vm.uiState.value.selectedModels.any { it.id == firstId })
-    }
-
-    @Test
-    fun `opening the usage sheet seeds the draft from the committed mix`() {
+    fun `usage sheet flow`() {
         val vm = newVm()
         vm.onOpenUsageSheet()
         val s = vm.uiState.value
@@ -154,24 +139,11 @@ class CalculatorViewModelTest {
     }
 
     @Test
-    fun `loading and error transitions`() = runTest {
+    fun `about sheet toggles`() {
         val vm = newVm()
-        vm.onLoadingChanged(true)
-        assertTrue(vm.uiState.first().isLoading)
-        vm.onError("boom")
-        val s = vm.uiState.first()
-        assertFalse(s.isLoading)
-        assertEquals("boom", s.errorMessage)
-    }
-
-    @Test
-    fun `retry clears the error and settles loading`() = runTest {
-        val vm = newVm()
-        vm.onError("boom")
-        vm.onRetry()
-        // Placeholder load runs synchronously on the Unconfined main dispatcher.
-        val s = vm.uiState.first()
-        assertFalse(s.isLoading)
-        assertNull(s.errorMessage)
+        vm.onOpenAbout()
+        assertTrue(vm.uiState.value.isAboutSheetOpen)
+        vm.onAboutDismissed()
+        assertFalse(vm.uiState.value.isAboutSheetOpen)
     }
 }

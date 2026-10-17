@@ -11,6 +11,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.yoesuv.tokencalculator.adaptive.AppWindowInfo
+import com.yoesuv.tokencalculator.ui.ModelSelectionStore
 import com.yoesuv.tokencalculator.ui.screens.addmodels.AddModelsScreen
 import com.yoesuv.tokencalculator.ui.screens.calculator.CalculatorScreen
 import com.yoesuv.tokencalculator.ui.screens.notfound.NotFoundScreen
@@ -19,6 +20,7 @@ import com.yoesuv.tokencalculator.ui.screens.notfound.NotFoundScreen
 fun AppNavHost(
     initialTarget: InitialTarget,
     windowInfo: AppWindowInfo,
+    selectionStore: ModelSelectionStore,
     darkTheme: Boolean,
     onToggleTheme: () -> Unit,
     modifier: Modifier = Modifier,
@@ -42,6 +44,7 @@ fun AppNavHost(
         composable(AppDestination.Calculator.route) {
             CalculatorScreen(
                 windowInfo = windowInfo,
+                selectionStore = selectionStore,
                 pendingDetailsModelId = initialTarget.detailsModelId,
                 darkTheme = darkTheme,
                 onToggleTheme = onToggleTheme,
@@ -53,6 +56,7 @@ fun AppNavHost(
         composable(AppDestination.AddModels.route) {
             AddModelsScreen(
                 windowInfo = windowInfo,
+                selectionStore = selectionStore,
                 darkTheme = darkTheme,
                 onToggleTheme = onToggleTheme,
                 onNavigateBack = { navController.navigateUp() },

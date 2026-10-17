@@ -69,20 +69,31 @@ import com.yoesuv.tokencalculator.data.CurrencyPreferenceStore
 import com.yoesuv.tokencalculator.data.ExchangeRateStore
 import com.yoesuv.tokencalculator.domain.CURRENCIES
 import com.yoesuv.tokencalculator.domain.CatalogModel
-import com.yoesuv.tokencalculator.domain.PLACEHOLDER_CATALOG
+import com.yoesuv.tokencalculator.domain.SelectionState
 import com.yoesuv.tokencalculator.domain.UsageMix
 import com.yoesuv.tokencalculator.domain.UsageMixEditor
+import com.yoesuv.tokencalculator.domain.CatalogContract
+import com.yoesuv.tokencalculator.domain.CoverageResult
+import com.yoesuv.tokencalculator.domain.PriceKind
+import com.yoesuv.tokencalculator.domain.TokenFormat
+import com.yoesuv.tokencalculator.domain.formatPriceInfo
 import com.yoesuv.tokencalculator.domain.currencyConfig
+import com.yoesuv.tokencalculator.domain.Pricing
+import com.yoesuv.tokencalculator.domain.formatMoney
+import com.yoesuv.tokencalculator.domain.formatTokens
+import com.yoesuv.tokencalculator.domain.makeFx
+import com.yoesuv.tokencalculator.domain.ratePerUSD
+import com.yoesuv.tokencalculator.ui.ModelSelectionStore
+import com.yoesuv.tokencalculator.ui.SelectionStatus
 import com.yoesuv.tokencalculator.ui.components.AboutSheet
 import com.yoesuv.tokencalculator.ui.components.AboutTriggerPill
 import com.yoesuv.tokencalculator.ui.components.CtaButton
 import com.yoesuv.tokencalculator.ui.components.sectionShadow
 import com.yoesuv.tokencalculator.ui.components.solidFocusRing
+import com.yoesuv.tokencalculator.ui.components.ModelDetailsContent
 import com.yoesuv.tokencalculator.ui.components.ThemeTogglePill
 import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
-
-private const val ADD_MODEL_MAX = 5
 
 /**
  * Part 03 — the screen supplies the real DataStore-backed persistence
@@ -106,6 +117,7 @@ private val calculatorViewModelFactory = viewModelFactory {
 @Composable
 fun CalculatorScreen(
     windowInfo: AppWindowInfo,
+    selectionStore: ModelSelectionStore,
     pendingDetailsModelId: String?,
     darkTheme: Boolean,
     onToggleTheme: () -> Unit,
@@ -113,6 +125,18 @@ fun CalculatorScreen(
     modifier: Modifier = Modifier,
     viewModel: CalculatorViewModel = viewModel(factory = calculatorViewModelFactory),
 ) {
+    LaunchedEffect(selectionStore) { viewModel.attachStore(selectionStore) }
+    val selection by selectionStore.selection.collectAsState()
+    val priceOverrides by selectionStore.priceOverrides.collectAsState()
+    val catalogModels by selectionStore.catalogState.collectAsState()
+    val catalogStatus by selectionStore.statusState.collectAsState()
+    val catalogError by selectionStore.errorMessageState.collectAsState()
+    val catalogRates by selectionStore.ratesState.collectAsState()
+
+    // Part 04: catalog FX land in the calculator too (Vite resolves one fx
+    // table for the whole screen). Empty tables never wipe a cached rate.
+    LaunchedEffect(catalogRates) { viewModel.onCatalogRatesLoaded(catalogRates) }
+
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val versionName = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "" }
@@ -160,9 +184,24 @@ fun CalculatorScreen(
             )
         },
     ) { insets ->
+        // Part 04: cards render from the shared store. The slot list is the
+        // selection-order models; coverage converts the display balance to
+        // USD once per composition (Vite `coverageTokens`' balance/rate).
+        val selectedModels = selectionStore.selectedModels(selection)
+        val slotFx = makeFx(state.currency, catalogRates)
+        val balanceUsd = state.balanceNumber / ratePerUSD(slotFx)
+        val cardEnv = ModelCardEnv(
+            fx = slotFx,
+            balanceUsd = balanceUsd,
+            usageMix = state.usageMix,
+        )
         when (windowInfo.mode) {
             AppLayoutMode.TwoPane -> CalculatorTwoPane(
                 state = state,
+                selectedModels = selectedModels,
+                cardEnv = cardEnv,
+                catalogStatus = catalogStatus,
+                catalogError = catalogError,
                 windowInfo = windowInfo,
                 contentPadding = insets,
                 viewModel = viewModel,
@@ -170,6 +209,10 @@ fun CalculatorScreen(
             )
             AppLayoutMode.Tabletop -> CalculatorTabletop(
                 state = state,
+                selectedModels = selectedModels,
+                cardEnv = cardEnv,
+                catalogStatus = catalogStatus,
+                catalogError = catalogError,
                 windowInfo = windowInfo,
                 contentPadding = insets,
                 viewModel = viewModel,
@@ -177,6 +220,10 @@ fun CalculatorScreen(
             )
             AppLayoutMode.Stacked -> CalculatorStacked(
                 state = state,
+                selectedModels = selectedModels,
+                cardEnv = cardEnv,
+                catalogStatus = catalogStatus,
+                catalogError = catalogError,
                 contentPadding = insets,
                 viewModel = viewModel,
                 onOpenAddModels = onOpenAddModels,
@@ -219,8 +266,13 @@ fun CalculatorScreen(
             onDismissRequest = viewModel::onModelDetailsDismissed,
             sheetState = sheetState,
         ) {
-            ModelDetailsSheetContent(
-                modelId = modelId,
+            ModelDetailsContent(
+                model = selectionStore.modelById(modelId),
+                fx = state.fx,
+                priceOverrides = priceOverrides,
+                onSavePrice = { kind, cents ->
+                    selectionStore.setPriceOverride(modelId, kind, cents)
+                },
                 onDismiss = viewModel::onModelDetailsDismissed,
             )
         }
@@ -231,9 +283,20 @@ fun CalculatorScreen(
 // Stacked (portrait / folded / compact)
 // ---------------------------------------------------------------------------
 
+/** Per-composition card environment: FX table + USD balance + committed mix. */
+private data class ModelCardEnv(
+    val fx: com.yoesuv.tokencalculator.domain.Fx,
+    val balanceUsd: Double,
+    val usageMix: UsageMix,
+)
+
 @Composable
 private fun CalculatorStacked(
     state: CalculatorUiState,
+    selectedModels: List<CatalogModel>,
+    cardEnv: ModelCardEnv,
+    catalogStatus: SelectionStatus,
+    catalogError: String,
     contentPadding: PaddingValues,
     viewModel: CalculatorViewModel,
     onOpenAddModels: () -> Unit,
@@ -255,20 +318,21 @@ private fun CalculatorStacked(
                 onEdit = viewModel::onOpenUsageSheet,
             )
         }
-        item { CatalogStatus(state = state, onRetry = viewModel::onRetry) }
-        if (state.selectedModels.isEmpty() && state.errorMessage == null) {
+        item { CatalogStatus(catalogStatus, catalogError, onRetry = viewModel::onRetry) }
+        if (selectedModels.isEmpty() && catalogStatus != SelectionStatus.Loading) {
             item { EmptySelection() }
         }
-        listItems(state.selectedModels, key = { it.id }) { model ->
+        listItems(selectedModels, key = { it.id }) { model ->
             ModelCard(
                 model = model,
+                env = cardEnv,
                 onOpenDetails = { viewModel.onOpenModelDetails(model.id) },
                 onRemove = { viewModel.onRemoveModel(model.id) },
             )
         }
         item {
             AddModelButton(
-                selectedCount = state.selectedModels.size,
+                selectedCount = selectedModels.size,
                 onClick = onOpenAddModels,
             )
             Spacer(Modifier.height(contentPadding.calculateBottomPadding()))
@@ -283,6 +347,10 @@ private fun CalculatorStacked(
 @Composable
 private fun CalculatorTwoPane(
     state: CalculatorUiState,
+    selectedModels: List<CatalogModel>,
+    cardEnv: ModelCardEnv,
+    catalogStatus: SelectionStatus,
+    catalogError: String,
     windowInfo: AppWindowInfo,
     contentPadding: PaddingValues,
     viewModel: CalculatorViewModel,
@@ -303,7 +371,7 @@ private fun CalculatorTwoPane(
             BalanceCard(state = state, onBalanceChange = viewModel::onBalanceTextChanged, onBalanceFocusChanged = viewModel::onBalanceFocusChanged)
             UsageMixCard(mix = state.usageMix, onEdit = viewModel::onOpenUsageSheet)
             AddModelButton(
-                selectedCount = state.selectedModels.size,
+                selectedCount = selectedModels.size,
                 onClick = onOpenAddModels,
             )
             Spacer(Modifier.weight(1f))
@@ -321,7 +389,7 @@ private fun CalculatorTwoPane(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (state.selectedModels.isEmpty()) {
+            if (selectedModels.isEmpty()) {
                 item {
                     Box(
                         modifier = Modifier.fillMaxSize(),
@@ -329,9 +397,10 @@ private fun CalculatorTwoPane(
                     ) { EmptySelection() }
                 }
             } else {
-                items(state.selectedModels, key = { it.id }) { model ->
+                items(selectedModels, key = { it.id }) { model ->
                     ModelCard(
                         model = model,
+                        env = cardEnv,
                         onOpenDetails = { viewModel.onOpenModelDetails(model.id) },
                         onRemove = { viewModel.onRemoveModel(model.id) },
                     )
@@ -350,6 +419,10 @@ private fun CalculatorTwoPane(
 @Composable
 private fun CalculatorTabletop(
     state: CalculatorUiState,
+    selectedModels: List<CatalogModel>,
+    cardEnv: ModelCardEnv,
+    catalogStatus: SelectionStatus,
+    catalogError: String,
     windowInfo: AppWindowInfo,
     contentPadding: PaddingValues,
     viewModel: CalculatorViewModel,
@@ -361,7 +434,7 @@ private fun CalculatorTabletop(
                 .fillMaxWidth()
                 .height(windowInfo.plan.tableSplitDp.dp),
         ) {
-            if (state.isLoading) {
+            if (catalogStatus == SelectionStatus.Loading) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
@@ -371,9 +444,10 @@ private fun CalculatorTabletop(
                     contentPadding = contentPadding,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    listItems(state.selectedModels, key = { it.id }) { model ->
+                    listItems(selectedModels, key = { it.id }) { model ->
                         ModelCard(
                             model = model,
+                            env = cardEnv,
                             onOpenDetails = { viewModel.onOpenModelDetails(model.id) },
                             onRemove = { viewModel.onRemoveModel(model.id) },
                         )
@@ -392,7 +466,7 @@ private fun CalculatorTabletop(
             UsageMixCard(mix = state.usageMix, onEdit = viewModel::onOpenUsageSheet)
             Spacer(Modifier.weight(1f))
             AddModelButton(
-                selectedCount = state.selectedModels.size,
+                selectedCount = selectedModels.size,
                 onClick = onOpenAddModels,
             )
         }
@@ -486,8 +560,12 @@ private fun UsageMixCard(mix: UsageMix, onEdit: () -> Unit) {
 }
 
 @Composable
-private fun CatalogStatus(state: CalculatorUiState, onRetry: () -> Unit) {
-    if (state.isLoading) {
+private fun CatalogStatus(
+    status: SelectionStatus,
+    errorMessage: String,
+    onRetry: () -> Unit,
+) {
+    if (status == SelectionStatus.Loading) {
         Row(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -499,10 +577,10 @@ private fun CatalogStatus(state: CalculatorUiState, onRetry: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-    } else if (state.errorMessage != null) {
+    } else if (status == SelectionStatus.Error) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
             Text(
-                state.errorMessage.orEmpty(),
+                errorMessage,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -526,6 +604,7 @@ private fun EmptySelection() {
 @Composable
 private fun ModelCard(
     model: CatalogModel,
+    env: ModelCardEnv,
     onOpenDetails: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -538,7 +617,7 @@ private fun ModelCard(
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    model.name,
+                    model.displayName,
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
@@ -557,41 +636,84 @@ private fun ModelCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
-            model.coverageRes?.let { coverage ->
-                Text(
-                    stringResource(coverage),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
+            CoverageText(
+                label = stringResource(R.string.estimated_coverage),
+                coverage = Pricing.coverageFor(env.balanceUsd, model, env.usageMix),
+            )
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Filled.Info,
-                        contentDescription = stringResource(R.string.input_price),
-                        modifier = Modifier.height(14.dp).width(14.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
+            PriceRow(R.string.input_price, formatPriceInfo(model, PriceKind.INPUT, env.fx))
+            PriceRow(R.string.output_price, formatPriceInfo(model, PriceKind.OUTPUT, env.fx))
+        }
+    }
+}
+
+/**
+ * Coverage line: "Estimated coverage" caption + the estimate. Paid coverage
+ * is tiered tokens (value + unit split across two nodes); Unlimited and
+ * Unavailable render their own words (never a zero sentinel — Part 02).
+ */
+@Composable
+private fun CoverageText(
+    label: String,
+    coverage: CoverageResult,
+) {
+    Column {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        when (coverage) {
+            is CoverageResult.Paid -> {
+                val tokens = TokenFormat.formatTokenCount(coverage.tokens)
+                Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        "${stringResource(R.string.input_price)}: ${stringResource(model.priceInputRes)}",
-                        style = MaterialTheme.typography.bodySmall,
+                        tokens.value,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.primary,
                     )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Filled.Info,
-                        contentDescription = stringResource(R.string.output_price),
-                        modifier = Modifier.height(14.dp).width(14.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        "${stringResource(R.string.output_price)}: ${stringResource(model.priceOutputRes)}",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                    if (tokens.unit.isNotEmpty()) {
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            tokens.unit,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(bottom = 3.dp),
+                        )
+                    }
                 }
             }
+            CoverageResult.Unlimited -> Text(
+                stringResource(R.string.coverage_unlimited),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            CoverageResult.Unavailable -> Text(
+                stringResource(R.string.coverage_unavailable),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
+    }
+}
+
+/** Card price row: "Input: Rp 30.000 / 1M" (Part 06 spec sample). */
+@Composable
+private fun PriceRow(labelRes: Int, price: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(vertical = 2.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Info,
+            contentDescription = stringResource(labelRes),
+            modifier = Modifier.height(14.dp).width(14.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            stringResource(R.string.price_per_1m, stringResource(labelRes) + ": " + price),
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 
@@ -603,7 +725,7 @@ private fun AddModelButton(selectedCount: Int, onClick: () -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        Text(stringResource(R.string.add_model_count, selectedCount, ADD_MODEL_MAX))
+        Text(stringResource(R.string.add_model_count, selectedCount, CatalogContract.MAX_SELECTED))
     }
 }
 
@@ -691,54 +813,4 @@ private fun MixSliderRow(
         onValueChangeFinished = { onFinished() },
         valueRange = 0f..100f,
     )
-}
-
-// ---------------------------------------------------------------------------
-// Model details sheet content (Part 06 skeleton)
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun ModelDetailsSheetContent(modelId: String, onDismiss: () -> Unit) {
-    val model = PLACEHOLDER_CATALOG.firstOrNull { it.id == modelId }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp)
-            .padding(bottom = 24.dp),
-    ) {
-        Text(model?.name ?: modelId, style = MaterialTheme.typography.titleLarge)
-        model?.let {
-            Text(
-                it.provider,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(12.dp))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(
-                "${stringResource(R.string.input_price)}: " +
-                    stringResource(model?.priceInputRes ?: R.string.placeholder_price_unknown),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Text(
-                "${stringResource(R.string.output_price)}: " +
-                    stringResource(model?.priceOutputRes ?: R.string.placeholder_price_unknown),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            stringResource(R.string.model_details_placeholder),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
-        }
-    }
 }

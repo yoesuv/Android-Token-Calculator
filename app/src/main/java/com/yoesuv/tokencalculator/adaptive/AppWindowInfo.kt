@@ -70,17 +70,12 @@ fun rememberFoldFeature(): FoldFeature? {
     val activity = context.activityOrNull()
     val tracker = remember(context) { WindowInfoTracker.getOrCreate(context) }
 
-    var feature by remember {
-        mutableStateOf<FoldingFeature?>(
-            runCatching {
-                tracker.getCurrentWindowLayoutInfo(context).displayFeatures
-                    .filterIsInstance<FoldingFeature>()
-                    .firstOrNull()
-            }.getOrNull()
-        )
-    }
+    var feature by remember { mutableStateOf<FoldingFeature?>(null) }
     if (activity != null) {
         LaunchedEffect(tracker, activity) {
+            // windowLayoutInfo(activity) is the level-0 flow API: it works on
+            // every extension runtime and re-emits on fold/unfold/tabletop/
+            // rotation, so no WindowSdkExtensions check is needed.
             tracker.windowLayoutInfo(activity).collect { info: WindowLayoutInfo ->
                 feature = info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()
             }

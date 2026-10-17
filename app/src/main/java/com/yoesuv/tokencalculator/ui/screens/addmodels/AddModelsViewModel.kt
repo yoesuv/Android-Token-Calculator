@@ -1,52 +1,60 @@
 package com.yoesuv.tokencalculator.ui.screens.addmodels
 
 import androidx.lifecycle.ViewModel
-import com.yoesuv.tokencalculator.domain.CatalogModel
-import com.yoesuv.tokencalculator.domain.PLACEHOLDER_CATALOG
+import com.yoesuv.tokencalculator.domain.CatalogContract
+import com.yoesuv.tokencalculator.ui.ModelSelectionStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * Add-models screen UI state (Part 08): search query, selected model IDs (in
- * slot order, capped at [MAX_SELECTED]), the currently open details model, and
- * the 5-model limit. The full model objects are NOT stored in navigation —
- * only IDs — and the filtered list is derived in the screen from the catalog.
+ * Add-models screen UI state (Part 08): search query and the currently open
+ * details model. The selection itself lives in the shared
+ * [ModelSelectionStore] — the same state the calculator reads — so a pick
+ * here is instantly reflected on the calculator surface, and the five-model
+ * limit, its notice, and the pruning rules are owned by the store's reducer,
+ * never duplicated here.
  */
 data class AddModelsUiState(
     val searchQuery: String = "",
-    val selectedModelIds: List<String> = listOf(
-        PLACEHOLDER_CATALOG.first().id,
-        PLACEHOLDER_CATALOG[1].id,
-    ),
     val detailsModelId: String? = null,
 )
 
+/**
+ * Add-models screen controller. Screen-local state (search, open details) is
+ * kept here; catalog, selection, load status, and the limit notice come from
+ * the shared store, supplied by [attachStore] from the composable. Full model
+ * objects are NOT stored in navigation or state — only IDs — and the filtered
+ * list is derived in the screen from the catalog (Part 04: shared catalog).
+ */
 class AddModelsViewModel : ViewModel() {
     companion object {
-        const val MAX_SELECTED = 5
+        /** Mirrors [CatalogContract.MAX_SELECTED] for the Done label. */
+        const val MAX_SELECTED = CatalogContract.MAX_SELECTED
     }
 
     private val _uiState = MutableStateFlow(AddModelsUiState())
     val uiState: StateFlow<AddModelsUiState> = _uiState.asStateFlow()
 
-    val catalog: List<CatalogModel> get() = PLACEHOLDER_CATALOG
+    /** Set once from the composable; ViewModel code stays store-optional. */
+    internal var store: ModelSelectionStore? = null
+        private set
+
+    /** Attach the shared store (called from the screen's composition). */
+    fun attachStore(selectionStore: ModelSelectionStore) {
+        store = selectionStore
+    }
 
     fun onSearchQueryChanged(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
     }
 
     fun onToggleSelect(modelId: String) {
-        _uiState.update { state ->
-            if (modelId in state.selectedModelIds) {
-                state.copy(selectedModelIds = state.selectedModelIds.filterNot { it == modelId })
-            } else if (state.selectedModelIds.size < MAX_SELECTED) {
-                state.copy(selectedModelIds = state.selectedModelIds + modelId)
-            } else {
-                state
-            }
-        }
+        // Store-mediated: over-cap picks bump the shared alerts counter, and
+        // the store's timer auto-dismisses the notice ~4s after the last
+        // blocked attempt (Part 04 selection rules).
+        store?.toggleModel(modelId)
     }
 
     fun onOpenDetails(modelId: String) {

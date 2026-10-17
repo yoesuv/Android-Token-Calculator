@@ -1,0 +1,258 @@
+package com.yoesuv.tokencalculator.data
+
+import android.util.Log
+import com.google.android.gms.tasks.Task
+import com.google.firebase.appcheck.FirebaseAppCheck
+import com.yoesuv.tokencalculator.BuildConfig
+import com.yoesuv.tokencalculator.domain.Catalog
+import com.yoesuv.tokencalculator.domain.CatalogContract
+import com.yoesuv.tokencalculator.domain.buildCatalog
+import java.net.URI
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeout
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.android.Android
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.accept
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * Part 04 — client for the model-catalog endpoint. The endpoint enforces
+ * Firebase App Check, so every request carries the `X-Firebase-AppCheck`
+ * header. Transport only: the row shape and its validation rules live in
+ * `domain/CatalogModel.kt` (the catalog contract). Kotlin port of the Vite
+ * `src/lib/models.ts`.
+ */
+class CatalogRepository {
+
+    /**
+     * Fetch the model catalog and the FX rate it publishes with it. The App
+     * Check token is part of this response, not a second call: `currency`
+     * rides on individual model rows, so one round trip yields both the
+     * prices and the figure that converts them.
+     *
+     * Both legs are bounded at [CatalogContract.REQUEST_TIMEOUT_MS]: the
+     * token exchange races the shared ceiling (below), and the `GET` itself
+     * carries finite connect/read timeouts against the same deadline — so a
+     * hung request reaches the error/retry UI instead of pinning the app in
+     * `loading` forever.
+     *
+     * @throws CatalogRequestException (message is already human-readable) on
+     * any failure the retry card can show.
+     */
+    suspend fun fetchCatalog(): Catalog {
+        // App Check is `null` only when required config is unset (see
+        // FirebaseConfig). Fail with the named-missing-config message rather
+        // than a "use-before-activation" error that would describe a bug the
+        // operator never caused.
+        val appCheck = FirebaseConfig.appCheck
+            ?: throw CatalogRequestException(FirebaseConfig.configErrorMessage())
+        // Validate the endpoint *before* minting a token: a relative or
+        // plain-http value would otherwise send the App Check token to the
+        // wrong route or unencrypted, rather than failing with a clear
+        // message.
+        val endpoint = resolveModelsEndpoint()
+        // getToken caches the App Check token and refreshes it automatically
+        // (`isTokenAutoRefreshEnabled` on the App Check instance) — Vite
+        // `getToken(appCheck)`, i.e. the non-limited-use flow.
+        val token = getToken(appCheck)
+        val body = httpGet(endpoint, token)
+        // `unknown`, not a typed list: nothing about the response is trusted
+        // until validateCatalogRows (inside buildCatalog) has checked ids,
+        // names, and the price columns.
+        val rows = parsePlainRows(body)
+        return buildCatalog(rows)
+    }
+
+    /**
+     * App Check token with the shared ceiling (Vite `withTimeout(getToken, …)`).
+     * The SDK's token exchange has no built-in timeout: if the provider
+     * stalls (Play Integrity verdict pending forever, DNS filtering,
+     * offline), it never settles and the HTTP leg cannot rescue the caller.
+     * Race it against [CatalogContract.REQUEST_TIMEOUT_MS] — the losing
+     * race is left running on purpose: the SDK dedupes in-flight exchanges,
+     * so a later retry awaits the same request rather than stacking another
+     * one.
+     */
+    private suspend fun getToken(appCheck: FirebaseAppCheck): String =
+        try {
+            withTimeout(CatalogContract.REQUEST_TIMEOUT_MS) {
+                appCheck.getAppCheckToken(false).await()
+            }.token
+        } catch (e: TimeoutCancellationException) {
+            throw CatalogRequestException("App verification timed out. Please try again.")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "App Check token exchange failed", e)
+            throw CatalogRequestException("App verification failed. Please try again.")
+        }
+
+    /**
+     * GET via the Ktor Android engine, carrying the App Check token (Vite's
+     * axios call: `redirect: 'error'` → redirects are refused, `timeout:
+     * 30_000` bounds the whole request so a stalled one reaches the
+     * error/retry UI instead of pinning the app in `loading`).
+     *
+     * The Vite `timeout: 30_000` bounds connect, headers, and body together —
+     * not each phase — so [HttpTimeout] is configured with one shared ceiling
+     * ([CatalogContract.REQUEST_TIMEOUT_MS]) on all three Ktor timeout knobs.
+     * The request is a suspend call, so outer cancellation (screen left,
+     * retry superseded) aborts the transfer instead of reading to the end.
+     */
+    private suspend fun httpGet(endpoint: String, token: String): String =
+        try {
+            val response = httpClient.get(endpoint) {
+                header("X-Firebase-AppCheck", token)
+                accept(ContentType.Application.Json)
+            }
+            if (response.status.value !in 200..299) {
+                // 3xx included: redirects are refused, not followed
+                // (Vite `redirect: 'error'`, Ktor `followRedirects = false`).
+                throw CatalogRequestException(
+                    "The models API rejected the request (HTTP ${response.status.value}).",
+                )
+            }
+            response.bodyAsText()
+        } catch (e: CatalogRequestException) {
+            throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Ktor surfaces connect/request/socket timeouts and unreachable
+            // hosts (DNS, no network) as exceptions; the retry card shows one
+            // human-readable message for all of them.
+            throw CatalogRequestException(
+                "Could not reach the models API. Check your connection and try again.",
+            )
+        }
+
+    /**
+     * Parse the response body into plain maps/lists the contract's
+     * validation understands (the moral equivalent of `JSON.parse` on the
+     * wire body). A body that is not JSON — or is not an array — fails with
+     * the shape message before validation ever runs.
+     */
+    private fun parsePlainRows(body: String): List<Any?> {
+        val root = try {
+            Json.parseToJsonElement(body)
+        } catch (e: SerializationException) {
+            throw CatalogRequestException(SHAPE_MESSAGE)
+        }
+        val rows = root.toPlainAny()
+        return rows as? List<Any?>
+            ?: throw CatalogRequestException(SHAPE_MESSAGE)
+    }
+
+    /** JSON numbers become [Double], matching `JSON.parse`'s JS values. */
+    private fun JsonElement.toPlainAny(): Any? = when (this) {
+        is JsonNull -> null
+        is JsonPrimitive ->
+            if (isString) content else content.toDoubleOrNull() ?: content
+        is JsonArray -> map { it.toPlainAny() }
+        is JsonObject -> entries.associate { it.key to it.value.toPlainAny() }
+    }
+
+    /**
+     * Resolve the catalog endpoint from raw config, failing closed on the
+     * ways a mis-set `AI_MODELS_URL` misbehaves instead of erroring cleanly:
+     *  - an empty or relative value makes the client hit the *current
+     *    origin*, sending the App Check token to the wrong route; anything
+     *    not an absolute URL is rejected.
+     *  - a plain-`http` URL sends that token unencrypted. Production must be
+     *    `https`; the debug build may use `http` only for the emulator's
+     *    loopback host, where transport encryption is moot.
+     */
+    private fun resolveModelsEndpoint(): String {
+        val raw = CatalogContract.AI_MODELS_URL.trim()
+        if (raw.isEmpty()) {
+            throw CatalogRequestException(
+                "Missing required configuration: AI_MODELS_URL. Add it to app/.env and rebuild the app.",
+            )
+        }
+        val endpoint: URI = try {
+            URI(raw)
+        } catch (e: Exception) {
+            throw CatalogRequestException(
+                "AI_MODELS_URL must be an absolute URL, got \"$raw\" — " +
+                    "a relative URL sends the App Check token to the current host.",
+            )
+        }
+        val scheme = endpoint.scheme?.lowercase() ?: ""
+        val host = endpoint.host?.lowercase() ?: ""
+        val loopbackHttp = scheme == "http" && host in LOOPBACK_HOSTS
+        if (scheme == "https" || (loopbackHttp && BuildConfig.DEBUG)) {
+            return endpoint.toASCIIString()
+        }
+        throw CatalogRequestException(
+            if (loopbackHttp) {
+                "AI_MODELS_URL may use http only for the local emulator in debug builds; " +
+                    "production requires https."
+            } else {
+                "AI_MODELS_URL must be an https URL so the App Check token is never " +
+                    "sent unencrypted."
+            },
+        )
+    }
+
+    private companion object {
+        const val TAG = "CatalogRepository"
+        const val SHAPE_MESSAGE = "The models API returned an unexpected response shape."
+
+        /**
+         * One shared client for the process: the Android engine owns a thread
+         * pool, so it must not be rebuilt per request. Config mirrors the Vite
+         * axios call — redirects refused (`redirect: 'error'`) and one 30 s
+         * ceiling covering connect + request + body (`timeout: 30_000`).
+         * Status codes are mapped to the retry-card messages in [httpGet]
+         * (`expectSuccess = false`), not thrown as generic HTTP errors.
+         */
+        private val httpClient: HttpClient by lazy {
+            HttpClient(Android) {
+                followRedirects = false
+                expectSuccess = false
+                install(HttpTimeout) {
+                    connectTimeoutMillis = CatalogContract.REQUEST_TIMEOUT_MS
+                    requestTimeoutMillis = CatalogContract.REQUEST_TIMEOUT_MS
+                    socketTimeoutMillis = CatalogContract.REQUEST_TIMEOUT_MS
+                }
+            }
+        }
+
+        /** Hosts the Firebase emulator can serve over plain `http` in debug. */
+        val LOOPBACK_HOSTS = setOf("localhost", "127.0.0.1", "::1", "[::1]")
+    }
+}
+
+/** A failed catalog request (message is already human-readable). */
+class CatalogRequestException(message: String) : Exception(message)
+
+/** Await a Google Play Services `Task` from a coroutine (no extra dependency). */
+private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { continuation ->
+    addOnCompleteListener { task ->
+        if (task.isSuccessful) {
+            continuation.resume(task.result)
+        } else {
+            continuation.resumeWithException(
+                task.exception ?: IllegalStateException("App verification failed."),
+            )
+        }
+    }
+    // The token exchange is not cancellable mid-flight; on outer cancellation
+    // (e.g. the withTimeout race lost) it is left running — intentional, the
+    // SDK dedupes in-flight exchanges, so a retry awaits the same request.
+}

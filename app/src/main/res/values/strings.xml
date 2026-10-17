@@ -18,14 +18,18 @@
     <string name="edit">Edit</string>
     <string name="compare_models">Compare models</string>
     <string name="add_model_count">+ Add model · %1$d of %2$d</string>
+    <string name="add_model_slot">+ Add</string>
     <string name="remove_model">Remove model</string>
     <string name="model_details">Model details</string>
-    <string name="model_details_placeholder">Model details will be filled in by the domain and data layers (parts 02–04).</string>
-    <string name="placeholder_price_unknown">Price coming soon</string>
-    <string name="placeholder_coverage">Coverage coming soon</string>
     <string name="input_price">Input</string>
     <string name="output_price">Output</string>
+    <string name="estimated_coverage">Estimated coverage</string>
+    <string name="coverage_unavailable">Unavailable</string>
+    <string name="coverage_unlimited">Unlimited</string>
+    <string name="price_per_1m">%1$s / 1M</string>
     <string name="no_models_selected">No models selected yet. Add models to compare their token coverage.</string>
+    <string name="no_models_match">No models match "%1$s".</string>
+    <string name="catalog_empty">No models available yet.</string>
     <string name="catalog_loading">Loading models…</string>
     <string name="catalog_error">Could not load models.</string>
     <string name="retry">Retry</string>
@@ -45,7 +49,23 @@
     <string name="done_count">Done · %1$d of %2$d selected</string>
     <string name="select_model">Select model</string>
     <string name="model_selected">Model selected</string>
-    <string name="model_limit_reached">You can select up to %1$d models.</string>
+    <!-- Part 04: exact blocked-pick copy (Vite ModelPickerSection LIMIT_NOTICE). -->
+    <string name="model_limit_reached">%1$d models selected. Remove one to compare another.</string>
+
+    <!-- Model details facts -->
+    <string name="detail_input_price">Input price</string>
+    <string name="detail_output_price">Output price</string>
+    <string name="detail_cache_price">Cache read price</string>
+    <string name="edited">edited</string>
+    <string name="price_edit_cd">Edit %1$s for %2$s</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="cache_price">Cache read</string>
+    <string name="context_window">Context window</string>
+    <string name="max_output">Max output</string>
+    <string name="modalities">Modalities</string>
+    <string name="released">Released</string>
+    <string name="knowledge_cutoff">Knowledge cutoff</string>
 
     <!-- Accessibility / theme -->
     <string name="switch_to_dark_theme">Switch to dark theme</string>
