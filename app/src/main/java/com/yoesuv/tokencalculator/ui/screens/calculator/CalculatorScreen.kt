@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -32,8 +33,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -58,10 +57,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -76,7 +71,6 @@ import com.yoesuv.tokencalculator.data.ExchangeRateStore
 import com.yoesuv.tokencalculator.domain.CatalogModel
 import com.yoesuv.tokencalculator.domain.SelectionState
 import com.yoesuv.tokencalculator.domain.UsageMix
-import com.yoesuv.tokencalculator.domain.UsageMixEditor
 import com.yoesuv.tokencalculator.domain.CatalogContract
 import com.yoesuv.tokencalculator.domain.CoverageResult
 import com.yoesuv.tokencalculator.domain.PriceKind
@@ -97,7 +91,6 @@ import com.yoesuv.tokencalculator.ui.components.sectionShadow
 import com.yoesuv.tokencalculator.ui.components.solidFocusRing
 import com.yoesuv.tokencalculator.ui.components.ModelDetailsContent
 import kotlinx.coroutines.flow.first
-import kotlin.math.roundToInt
 
 /**
  * Part 03 — the screen supplies the real DataStore-backed persistence
@@ -228,18 +221,6 @@ fun CalculatorScreen(
     // Landscape (height-limited, width sufficient) and Expanded width use a
     // centered dialog; portrait/folded/compact keep the bottom sheet.
     if (state.isUsageSheetOpen) {
-        val usage = @Composable { modifier: Modifier ->
-            UsageCompositionContent(
-                committed = state.usageMix,
-                draft = state.draftUsageMix ?: state.usageMix,
-                onSliderChanged = viewModel::onUsageSliderChanged,
-                onSliderFinished = viewModel::onUsageSliderFinished,
-                onReset = viewModel::onResetUsageMix,
-                onApply = viewModel::onApplyMix,
-                onDismiss = viewModel::onUsageSheetDismissed,
-                modifier = modifier,
-            )
-        }
         val useDialog = windowInfo.sizeClass.widthSizeClass == WidthSizeClass.Expanded ||
             (
                 windowInfo.mode == AppLayoutMode.Stacked &&
@@ -248,23 +229,42 @@ fun CalculatorScreen(
                 )
         if (useDialog) {
             UsageCompositionDialogHost(onDismiss = viewModel::onUsageSheetDismissed) {
-                usage(Modifier.widthIn(max = 560.dp))
+                UsageCompositionContent(
+                    committed = state.usageMix,
+                    draft = state.draftUsageMix ?: state.usageMix,
+                    onSliderChanged = viewModel::onUsageSliderChanged,
+                    onSliderFinished = viewModel::onUsageSliderFinished,
+                    onReset = viewModel::onResetUsageMix,
+                    onApply = viewModel::onApplyMix,
+                    onDismiss = viewModel::onUsageSheetDismissed,
+                )
             }
         } else {
-            val sheetState = rememberModalBottomSheetState()
+            // skipPartiallyExpanded: open at full height so Reset/Apply are visible without scrolling.
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             LaunchedEffect(Unit) { sheetState.expand() }
             ModalBottomSheet(
                 onDismissRequest = viewModel::onUsageSheetDismissed,
                 sheetState = sheetState,
             ) {
-                usage(Modifier)
+                UsageCompositionContent(
+                    committed = state.usageMix,
+                    draft = state.draftUsageMix ?: state.usageMix,
+                    onSliderChanged = viewModel::onUsageSliderChanged,
+                    onSliderFinished = viewModel::onUsageSliderFinished,
+                    onReset = viewModel::onResetUsageMix,
+                    onApply = viewModel::onApplyMix,
+                    onDismiss = viewModel::onUsageSheetDismissed,
+                    modifier = Modifier.navigationBarsPadding(),
+                )
             }
         }
     }
 
     // Part 06/08: model details is a modal sheet, never a route.
     state.detailsModelId?.let { modelId ->
-        val sheetState = rememberModalBottomSheetState()
+        // skipPartiallyExpanded: open at full height so Close/prices are visible without scrolling.
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         LaunchedEffect(Unit) { sheetState.expand() }
         ModalBottomSheet(
             onDismissRequest = viewModel::onModelDetailsDismissed,
@@ -751,174 +751,4 @@ private fun AddModelButton(selectedCount: Int, onClick: () -> Unit) {
             )
         }
     }
-}
-
-// ---------------------------------------------------------------------------
-// Usage composition content (Part 07 — shared by the portrait sheet and the
-// landscape/Expanded centered dialog; draft sliders)
-// ---------------------------------------------------------------------------
-
-/**
- * The usage editor body: three draft sliders (label + live percent on the
- * label row), the total/redistribution notes, and the Reset/Apply pair.
- * Apply is disabled until the draft differs from the committed mix; both
- * hosts discard the draft on dismiss (the editor lives in the ViewModel and
- * is dropped by onUsageSheetDismissed).
- */
-@Composable
-private fun UsageCompositionContent(
-    committed: UsageMix,
-    draft: UsageMix,
-    onSliderChanged: (UsageMixEditor.Key, Int) -> Unit,
-    onSliderFinished: () -> Unit,
-    onReset: () -> Unit,
-    onApply: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp)
-            .padding(bottom = 24.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.usage_composition_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                Text(
-                    stringResource(R.string.usage_composition_description),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = onDismiss) {
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.close),
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-
-        MixSliderRow(
-            label = stringResource(R.string.usage_cache_read),
-            value = draft.cachePercent,
-            onChange = { onSliderChanged(UsageMixEditor.Key.CACHE, it) },
-            onFinished = onSliderFinished,
-        )
-        MixSliderRow(
-            label = stringResource(R.string.usage_input),
-            value = draft.inputPercent,
-            onChange = { onSliderChanged(UsageMixEditor.Key.INPUT, it) },
-            onFinished = onSliderFinished,
-        )
-        MixSliderRow(
-            label = stringResource(R.string.usage_output),
-            value = draft.outputPercent,
-            onChange = { onSliderChanged(UsageMixEditor.Key.OUTPUT, it) },
-            onFinished = onSliderFinished,
-        )
-
-        Spacer(Modifier.height(12.dp))
-        Text(
-            stringResource(
-                R.string.usage_total_percent,
-                draft.cachePercent + draft.inputPercent + draft.outputPercent,
-            ),
-            style = MaterialTheme.typography.labelLarge,
-        )
-        Text(
-            stringResource(R.string.usage_redistribution_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            stringResource(
-                R.string.usage_default_note,
-                UsageMix.DEFAULT.cachePercent,
-                UsageMix.DEFAULT.inputPercent,
-                UsageMix.DEFAULT.outputPercent,
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Spacer(Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            TextButton(onClick = onReset) { Text(stringResource(R.string.reset)) }
-            Spacer(Modifier.width(8.dp))
-            CtaButton(onClick = onApply, enabled = draft != committed) {
-                Text(stringResource(R.string.apply))
-            }
-        }
-    }
-}
-
-/**
- * Centered dialog host for the usage editor (landscape height-limited and
- * Expanded width). `Dialog(properties = usePlatformDefaultWidth = false)`
- * so the 560 dp cap from the caller governs, and system Back dismisses
- * (onDismissRequest = discard draft, never navigate away from the screen).
- */
-@Composable
-private fun UsageCompositionDialogHost(
-    onDismiss: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            modifier = Modifier.padding(24.dp),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-        ) {
-            Column(Modifier.verticalScroll(rememberScrollState())) { content() }
-        }
-    }
-}
-
-@Composable
-private fun MixSliderRow(
-    label: String,
-    value: Int,
-    onChange: (Int) -> Unit,
-    onFinished: () -> Unit,
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            stringResource(R.string.usage_percent, value),
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier
-                .width(56.dp)
-                // Announce value changes without re-reading the whole row
-                // (Part 09: announce slider values and changes accessibly).
-                .semantics { liveRegion = LiveRegionMode.Polite },
-            textAlign = TextAlign.End,
-        )
-    }
-    val percentText = stringResource(R.string.usage_percent, value)
-    Slider(
-        value = value.toFloat(),
-        onValueChange = { onChange(it.roundToInt()) },
-        onValueChangeFinished = { onFinished() },
-        valueRange = 0f..100f,
-        modifier = Modifier.semantics {
-            contentDescription = label
-            stateDescription = percentText
-        },
-    )
 }

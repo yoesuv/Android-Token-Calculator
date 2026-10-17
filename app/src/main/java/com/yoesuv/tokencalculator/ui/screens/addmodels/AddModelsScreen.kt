@@ -215,7 +215,8 @@ fun AddModelsScreen(
                 store = selectionStore,
             )
         } else {
-            val sheetState = rememberModalBottomSheetState()
+            // skipPartiallyExpanded: open at full height so Close/prices are visible without scrolling.
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             LaunchedEffect(Unit) { sheetState.expand() }
             ModalBottomSheet(
                 onDismissRequest = viewModel::onDetailsDismissed,
