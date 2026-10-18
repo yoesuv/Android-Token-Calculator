@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -33,6 +35,7 @@ import com.yoesuv.tokencalculator.adaptive.AppWindowInfo
 import com.yoesuv.tokencalculator.adaptive.HeightSizeClass
 import com.yoesuv.tokencalculator.adaptive.WidthSizeClass
 import com.yoesuv.tokencalculator.domain.CURRENCIES
+import com.yoesuv.tokencalculator.ui.theme.barDivider
 
 /** Horizontal padding the bar applies around its content. */
 private val BarHorizontalPadding = 16.dp
@@ -119,11 +122,32 @@ fun AdaptiveCalculatorTopBar(
             BarHorizontalPadding.value.toInt()
     }
 
+    // In light the bar separates from the canvas on its own (white vs #F7F6F2
+    // plus the section shadow). In dark the two are ~1.07:1, so the chrome edge
+    // disappeared entirely — a hairline restores the boundary without adding a
+    // lighter plane that would compete with the cards.
+    val barDivider = colors.barDivider
+
     Surface(color = colors.surface, modifier = modifier.fillMaxWidth()) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(safeInsets),
+                .windowInsetsPadding(safeInsets)
+                // Drawn over the content, not behind it: `Surface` appends its
+                // own background to the modifier chain, so a `drawBehind` here
+                // would be painted first and covered.
+                .drawWithContent {
+                    drawContent()
+                    if (barDivider.alpha > 0f) {
+                        val stroke = 1.dp.toPx()
+                        drawLine(
+                            color = barDivider,
+                            start = Offset(0f, size.height - stroke / 2f),
+                            end = Offset(size.width, size.height - stroke / 2f),
+                            strokeWidth = stroke,
+                        )
+                    }
+                },
         ) {
             // Measure the real width instead of trusting the size class: cutouts,
             // insets and multi-window shrink it below what the class implies.

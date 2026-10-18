@@ -2,7 +2,6 @@ package com.yoesuv.tokencalculator.ui.screens.calculator
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +29,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CardElevation
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -98,6 +98,12 @@ import com.yoesuv.tokencalculator.ui.components.CtaButton
 import com.yoesuv.tokencalculator.ui.components.sectionShadow
 import com.yoesuv.tokencalculator.ui.components.solidFocusRing
 import com.yoesuv.tokencalculator.ui.components.ModelDetailsContent
+import com.yoesuv.tokencalculator.ui.theme.cardBorder
+import com.yoesuv.tokencalculator.ui.theme.cardSurface
+import com.yoesuv.tokencalculator.ui.theme.coverageBorder
+import com.yoesuv.tokencalculator.ui.theme.coverageSurface
+import com.yoesuv.tokencalculator.ui.theme.isDarkScheme
+import com.yoesuv.tokencalculator.ui.theme.onCoverageSurface
 import kotlinx.coroutines.flow.first
 
 /**
@@ -491,32 +497,49 @@ private fun CalculatorTabletop(
 // Shared pieces
 // ---------------------------------------------------------------------------
 /**
- * Dark-mode card surface. In light mode we use the default ElevatedCard
- * surface so the tonal elevation stays consistent with the rest of the app;
- * in dark mode we lift the card slightly above `surface` so it does not
- * blend into the background.
+ * Section-card colors.
+ *
+ * The bug this replaces: the card container was resolved from
+ * `isSystemInDarkTheme()`, which follows the OS, while the app has its own
+ * persisted toggle. In dark-app/light-OS the branch fell through to
+ * `surfaceContainerLow` — the page canvas — so every card rendered with the
+ * exact background color behind it and the whole screen went flat.
+ *
+ * Now the container is an explicit token (`cardSurface`) that is one step
+ * lighter than the app bar in dark and byte-identical to the old canvas value
+ * in light, and the light shadow is skipped in dark (a 6.5%-alpha warm shadow
+ * cannot darken a #191816 canvas) in favour of a hairline border.
  */
 @Composable
-private fun elevatedCardColor(): Color {
-    return if (isSystemInDarkTheme()) {
-        Color(0xFF2A2925)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
-}
+private fun elevatedCardColors(): androidx.compose.material3.CardColors =
+    CardDefaults.elevatedCardColors(
+        containerColor = MaterialTheme.colorScheme.cardSurface,
+    )
 
+/**
+ * Hairline that is skipped entirely when its token is transparent, so light
+ * mode keeps exactly the rendering it had before these dark-mode tokens existed.
+ */
 @Composable
-private fun Modifier.elevatedCardBorder(shape: Shape): Modifier {
-    return if (isSystemInDarkTheme()) {
-        this.border(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant,
-            shape = shape,
-        )
-    } else {
-        this
-    }
-}
+private fun Modifier.insetBorder(color: Color, shape: Shape): Modifier =
+    if (color.alpha > 0f) this.border(width = 1.dp, color = color, shape = shape) else this
+
+/** Dark sections get a 1dp hairline; light relies on the section shadow alone. */
+@Composable
+private fun Modifier.elevatedCardBorder(shape: Shape): Modifier =
+    insetBorder(color = MaterialTheme.colorScheme.cardBorder, shape = shape)
+
+/**
+ * Dark sections must not paint a shadow: the palette's dark shadow
+ * (`#00000059`, 35% black) is correct in CSS but Compose's `dropShadow` has no
+ * light source to fall off against a near-black canvas, so it only muddies the
+ * card edge. The hairline border carries the separation instead.
+ */
+@Composable
+private fun sectionCardElevation(): CardElevation =
+    CardDefaults.elevatedCardElevation(
+        defaultElevation = if (MaterialTheme.colorScheme.isDarkScheme) 0.dp else 1.dp,
+    )
 
 
 /**
@@ -539,6 +562,8 @@ private fun BalanceCard(
             .sectionShadow()
             .elevatedCardBorder(shape = RoundedCornerShape(16.dp)),
         shape = RoundedCornerShape(16.dp),
+        colors = elevatedCardColors(),
+        elevation = sectionCardElevation(),
     ) {
         Column(Modifier.padding(16.dp)) {
             OutlinedTextField(
@@ -582,8 +607,11 @@ private fun UsageMixCard(mix: UsageMix, onEdit: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .sectionShadow(),
+            .sectionShadow()
+            .elevatedCardBorder(shape = RoundedCornerShape(16.dp)),
         shape = RoundedCornerShape(16.dp),
+        colors = elevatedCardColors(),
+        elevation = sectionCardElevation(),
     ) {
         Row(
             modifier = Modifier
@@ -674,6 +702,8 @@ private fun ModelCard(
             .sectionShadow()
             .elevatedCardBorder(shape = RoundedCornerShape(20.dp)),
         shape = RoundedCornerShape(20.dp),
+        colors = elevatedCardColors(),
+        elevation = sectionCardElevation(),
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -726,7 +756,14 @@ private fun CoverageBlock(
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                color = MaterialTheme.colorScheme.primaryContainer,
+                // Explicit token instead of M3's `primaryContainer`, whose
+                // baseline dark value (#4F378B indigo) is not part of this
+                // palette and rendered as a saturated slab under the cards.
+                color = MaterialTheme.colorScheme.coverageSurface,
+                shape = RoundedCornerShape(12.dp),
+            )
+            .insetBorder(
+                color = MaterialTheme.colorScheme.coverageBorder,
                 shape = RoundedCornerShape(12.dp),
             )
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -734,7 +771,7 @@ private fun CoverageBlock(
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            color = MaterialTheme.colorScheme.onCoverageSurface,
         )
         CoverageValue(coverage)
     }

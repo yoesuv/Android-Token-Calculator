@@ -1,6 +1,5 @@
 package com.yoesuv.tokencalculator.ui.components
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -17,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.yoesuv.tokencalculator.ui.theme.AppTokens
 import com.yoesuv.tokencalculator.ui.theme.ctaBackground
 import com.yoesuv.tokencalculator.ui.theme.ctaForeground
+import com.yoesuv.tokencalculator.ui.theme.isDarkScheme
 import com.yoesuv.tokencalculator.ui.theme.subtleForeground
 import com.yoesuv.tokencalculator.ui.theme.subtleSurface
 
@@ -63,7 +63,11 @@ fun CtaButton(
 fun Modifier.sectionShadow(
     shape: Shape = RoundedCornerShape(14.dp),
 ): Modifier {
-    val dark = isSystemInDarkTheme()
+    // Read the APP's resolved scheme, not the OS theme: with the in-app toggle
+    // in dark mode and the OS in light mode, `isSystemInDarkTheme()` returns
+    // false and the section shadow silently stayed the light `#10302A17`,
+    // which is invisible on a dark canvas.
+    val dark = MaterialTheme.colorScheme.isDarkScheme
     val spec = AppTokens.sectionShadow.resolve(dark)
     return this.dropShadow(shape) {
         radius = spec.blur

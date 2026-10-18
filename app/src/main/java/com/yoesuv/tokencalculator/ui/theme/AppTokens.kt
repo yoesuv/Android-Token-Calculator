@@ -28,8 +28,44 @@ object AppTokens {
     val subtleForeground = ColorSchemePair(Color(0xFF8A8880), Color(0xFF7D7A72))
 
     // --- Borders -----------------------------------------------------------
-    val border = ColorSchemePair(Color(0xFFE4E1DA), Color(0xFF34322D))
-    val subtleBorder = ColorSchemePair(Color(0xFFE8E6E0), Color(0xFF2A2925))
+    // Dark borders are deliberately lighter than the Vite literal (#34322D /
+    // #2A2925): those values sit ~1.2:1 against dark surfaces, so every card
+    // edge, field outline and pill border disappeared into the canvas. These
+    // clear a visible hairline — `border` 2.3:1 on the input fill and 1.9:1 on
+    // a card, `subtleBorder` 1.4:1 on the app bar — without leaving the
+    // palette's warm-neutral hue family. Light values are unchanged.
+    val border = ColorSchemePair(Color(0xFFE4E1DA), Color(0xFF5A544A))
+    val subtleBorder = ColorSchemePair(Color(0xFFE8E6E0), Color(0xFF453F37))
+
+    // --- Elevated section cards --------------------------------------------
+    // The Vite palette has no "raised" surface: its dark panel (#21201D) is the
+    // app bar, and cards there were painted with the page canvas (#191816), so
+    // every section rendered completely flat. `cardSurface` is the missing
+    // elevated plane — one step lighter than the bar (+8 L*) so cards read as
+    // separate objects; its border is transparent in light, where the section
+    // shadow already does that job (light rendering stays byte-identical).
+    val cardSurface = ColorSchemePair(Color(0xFFF7F6F2), Color(0xFF2E2A25))
+    val cardBorder = ColorSchemePair(Color(0x00000000), Color(0xFF453F37))
+
+    // App bar bottom edge. Light separates on its own (white panel on a #F7F6F2
+    // canvas, plus the section shadow); dark puts #21201D on #191816 — 1.07:1 —
+    // so the chrome boundary vanished. Transparent in light keeps the existing
+    // rendering byte-identical.
+    val barDivider = ColorSchemePair(Color(0x00000000), Color(0xFF453F37))
+
+    // --- Coverage block (M3 `primaryContainer` / `onPrimaryContainer`) ------
+    // Previously inherited from M3 baseline, which the dark theme sold as a
+    // saturated indigo slab (#4F378B) — a hue this warm-neutral palette never
+    // uses, sitting on a card that no longer had an edge. Light keeps M3's
+    // exact pair (#EADDFF lavender / #21005D), byte-for-byte. Dark is the same
+    // lavender re-expressed for a dark surface: a deep muted violet one step
+    // off the card (1.17:1), accent pink at 4.8:1 and the caption at 9.6:1.
+    val coverageSurface = ColorSchemePair(Color(0xFFEADDFF), Color(0xFF3B3050))
+    val onCoverageSurface = ColorSchemePair(Color(0xFF21005D), Color(0xFFE9E1F5))
+    // Light had no edge on this block and keeps none (transparent is skipped);
+    // dark gets a violet hairline so the block reads as a distinct inset panel
+    // even before you notice its fill.
+    val coverageBorder = ColorSchemePair(Color(0x00000000), Color(0xFF554668))
 
     // --- Brand accent (shared pair, distinct per mode) ---------------------
     val accent = ColorSchemePair(Color(0xFFBF3652), Color(0xFFFF788D))
@@ -44,7 +80,9 @@ object AppTokens {
     val focusIndicator = ColorSchemePair(Color(0xFF595750), Color(0xFFB5B2AA))
 
     // --- Icon chips --------------------------------------------------------
-    val iconChipNeutralBg = ColorSchemePair(Color(0xFFF0F0F0), Color(0xFF2D2B27))
+    // Dark chip bg lifted with the card it sits on (was #2D2B27 = 1.0:1 against
+    // the raised card surface, i.e. invisible); glyph keeps 5.6:1 on it.
+    val iconChipNeutralBg = ColorSchemePair(Color(0xFFF0F0F0), Color(0xFF3C372F))
     val iconChipNeutralFg = ColorSchemePair(Color(0xFF555555), Color(0xFFB5B2AA))
     val iconChipWarmBg = ColorSchemePair(Color(0xFFF5E9E3), Color(0xFF3A2B24))
     val iconChipWarmFg = ColorSchemePair(Color(0xFFB56D59), Color(0xFFD99C88))
@@ -109,6 +147,34 @@ val androidx.compose.material3.ColorScheme.mutedSurface: Color
 
 val androidx.compose.material3.ColorScheme.panel: Color
     get() = AppTokens.panel.resolve(darkScheme())
+
+val androidx.compose.material3.ColorScheme.cardSurface: Color
+    get() = AppTokens.cardSurface.resolve(darkScheme())
+
+val androidx.compose.material3.ColorScheme.cardBorder: Color
+    get() = AppTokens.cardBorder.resolve(darkScheme())
+
+val androidx.compose.material3.ColorScheme.barDivider: Color
+    get() = AppTokens.barDivider.resolve(darkScheme())
+
+val androidx.compose.material3.ColorScheme.coverageSurface: Color
+    get() = AppTokens.coverageSurface.resolve(darkScheme())
+
+val androidx.compose.material3.ColorScheme.onCoverageSurface: Color
+    get() = AppTokens.onCoverageSurface.resolve(darkScheme())
+
+val androidx.compose.material3.ColorScheme.coverageBorder: Color
+    get() = AppTokens.coverageBorder.resolve(darkScheme())
+
+/**
+ * True when this scheme is the dark one. Screens and shared modifiers must use
+ * THIS instead of `isSystemInDarkTheme()`: the app has its own persisted theme
+ * toggle, so with the OS in light mode and the user in dark mode the platform
+ * helper reports `false` — which silently stripped dark cards of their surface,
+ * border and shadow.
+ */
+val androidx.compose.material3.ColorScheme.isDarkScheme: Boolean
+    get() = darkScheme()
 
 val androidx.compose.material3.ColorScheme.iconChipNeutralBg: Color
     get() = AppTokens.iconChipNeutralBg.resolve(darkScheme())
