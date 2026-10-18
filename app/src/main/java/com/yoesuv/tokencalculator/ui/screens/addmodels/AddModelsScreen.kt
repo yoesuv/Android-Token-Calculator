@@ -1,6 +1,5 @@
 package com.yoesuv.tokencalculator.ui.screens.addmodels
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,12 +15,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,7 +47,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -68,6 +66,10 @@ import com.yoesuv.tokencalculator.ui.ModelSelectionStore
 import com.yoesuv.tokencalculator.ui.components.CtaButton
 import com.yoesuv.tokencalculator.ui.components.ModelDetailsContent
 import com.yoesuv.tokencalculator.ui.components.ProviderMark
+import com.yoesuv.tokencalculator.ui.components.elevatedCardBorder
+import com.yoesuv.tokencalculator.ui.components.elevatedCardColors
+import com.yoesuv.tokencalculator.ui.components.sectionCardElevation
+import com.yoesuv.tokencalculator.ui.components.sectionShadow
 import com.yoesuv.tokencalculator.ui.components.solidFocusRing
 import com.yoesuv.tokencalculator.ui.components.ThemeTogglePill
 import com.yoesuv.tokencalculator.ui.screens.calculator.DEFAULT_CURRENCY
@@ -141,7 +143,7 @@ fun AddModelsScreen(
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            imageVector = Icons.Outlined.Close,
                             contentDescription = stringResource(R.string.navigate_up),
                         )
                     }
@@ -266,7 +268,7 @@ private fun AddModelsDetailsPane(
             )
             IconButton(onClick = onClose) {
                 Icon(
-                    imageVector = Icons.Filled.Close,
+                    imageVector = Icons.Outlined.Close,
                     contentDescription = stringResource(R.string.close),
                 )
             }
@@ -312,7 +314,7 @@ private fun AddModelsHeader(
                 if (state.searchQuery.isNotEmpty()) {
                     IconButton(onClick = { onQueryChanged("") }) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            imageVector = Icons.Outlined.Close,
                             contentDescription = stringResource(R.string.clear_search),
                         )
                     }
@@ -336,7 +338,7 @@ private fun AddModelsHeader(
                         label = { Text(model.displayName) },
                         trailingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.Close,
+                                imageVector = Icons.Outlined.Close,
                                 contentDescription = stringResource(R.string.remove_model_name, model.displayName),
                                 modifier = Modifier.height(16.dp).width(16.dp),
                             )
@@ -348,13 +350,6 @@ private fun AddModelsHeader(
                         enabled = status == SelectionStatus.Ready && anyFree,
                         onClick = onAddFirstAvailable,
                         label = { Text(stringResource(R.string.add_model_slot)) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = null,
-                                modifier = Modifier.height(16.dp).width(16.dp),
-                            )
-                        },
                     )
                 }
             }
@@ -374,11 +369,19 @@ private fun ModelRow(
     onToggle: () -> Unit,
     onOpenDetails: () -> Unit,
 ) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+    ElevatedCard(
+        onClick = onToggle,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .sectionShadow(shape = RoundedCornerShape(20.dp))
+            .elevatedCardBorder(shape = RoundedCornerShape(20.dp)),
+        shape = RoundedCornerShape(20.dp),
+        colors = elevatedCardColors(),
+        elevation = sectionCardElevation(),
+    ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onToggle),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Checkbox(
@@ -402,8 +405,9 @@ private fun ModelRow(
                 onClick = onOpenDetails,
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Info,
+                    imageVector = Icons.Outlined.Info,
                     contentDescription = stringResource(R.string.model_details_name, model.displayName),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -489,6 +493,7 @@ private fun AddModelsStacked(
         DoneButton(
             selectedCount = selection.ids.size,
             onClick = onDone,
+            modifier = Modifier.padding(bottom = contentPadding.calculateBottomPadding()),
         )
     }
 }
@@ -564,7 +569,7 @@ private fun AddModelsTwoPane(
                     label = { Text(model.displayName) },
                     trailingIcon = {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            imageVector = Icons.Outlined.Close,
                             contentDescription = stringResource(R.string.remove_model_name, model.displayName),
                             modifier = Modifier.height(16.dp).width(16.dp),
                         )

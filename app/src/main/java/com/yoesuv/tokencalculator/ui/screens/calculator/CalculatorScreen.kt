@@ -1,7 +1,6 @@
 package com.yoesuv.tokencalculator.ui.screens.calculator
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,8 +27,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CardElevation
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,8 +47,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
@@ -95,14 +90,15 @@ import com.yoesuv.tokencalculator.ui.components.AboutSheet
 import com.yoesuv.tokencalculator.ui.components.ProviderMark
 import com.yoesuv.tokencalculator.ui.components.AdaptiveCalculatorTopBar
 import com.yoesuv.tokencalculator.ui.components.CtaButton
+import com.yoesuv.tokencalculator.ui.components.elevatedCardBorder
+import com.yoesuv.tokencalculator.ui.components.elevatedCardColors
+import com.yoesuv.tokencalculator.ui.components.insetBorder
+import com.yoesuv.tokencalculator.ui.components.sectionCardElevation
 import com.yoesuv.tokencalculator.ui.components.sectionShadow
 import com.yoesuv.tokencalculator.ui.components.solidFocusRing
 import com.yoesuv.tokencalculator.ui.components.ModelDetailsContent
-import com.yoesuv.tokencalculator.ui.theme.cardBorder
-import com.yoesuv.tokencalculator.ui.theme.cardSurface
 import com.yoesuv.tokencalculator.ui.theme.coverageBorder
 import com.yoesuv.tokencalculator.ui.theme.coverageSurface
-import com.yoesuv.tokencalculator.ui.theme.isDarkScheme
 import com.yoesuv.tokencalculator.ui.theme.onCoverageSurface
 import kotlinx.coroutines.flow.first
 
@@ -496,52 +492,6 @@ private fun CalculatorTabletop(
 // ---------------------------------------------------------------------------
 // Shared pieces
 // ---------------------------------------------------------------------------
-/**
- * Section-card colors.
- *
- * The bug this replaces: the card container was resolved from
- * `isSystemInDarkTheme()`, which follows the OS, while the app has its own
- * persisted toggle. In dark-app/light-OS the branch fell through to
- * `surfaceContainerLow` — the page canvas — so every card rendered with the
- * exact background color behind it and the whole screen went flat.
- *
- * Now the container is an explicit token (`cardSurface`) that is one step
- * lighter than the app bar in dark and byte-identical to the old canvas value
- * in light, and the light shadow is skipped in dark (a 6.5%-alpha warm shadow
- * cannot darken a #191816 canvas) in favour of a hairline border.
- */
-@Composable
-private fun elevatedCardColors(): androidx.compose.material3.CardColors =
-    CardDefaults.elevatedCardColors(
-        containerColor = MaterialTheme.colorScheme.cardSurface,
-    )
-
-/**
- * Hairline that is skipped entirely when its token is transparent, so light
- * mode keeps exactly the rendering it had before these dark-mode tokens existed.
- */
-@Composable
-private fun Modifier.insetBorder(color: Color, shape: Shape): Modifier =
-    if (color.alpha > 0f) this.border(width = 1.dp, color = color, shape = shape) else this
-
-/** Dark sections get a 1dp hairline; light relies on the section shadow alone. */
-@Composable
-private fun Modifier.elevatedCardBorder(shape: Shape): Modifier =
-    insetBorder(color = MaterialTheme.colorScheme.cardBorder, shape = shape)
-
-/**
- * Dark sections must not paint a shadow: the palette's dark shadow
- * (`#00000059`, 35% black) is correct in CSS but Compose's `dropShadow` has no
- * light source to fall off against a near-black canvas, so it only muddies the
- * card edge. The hairline border carries the separation instead.
- */
-@Composable
-private fun sectionCardElevation(): CardElevation =
-    CardDefaults.elevatedCardElevation(
-        defaultElevation = if (MaterialTheme.colorScheme.isDarkScheme) 0.dp else 1.dp,
-    )
-
-
 /**
  * Balance section (Vite `ModelBalanceSection`): the currency symbol renders
  * as a separate visual prefix; the field itself carries only the digits —
