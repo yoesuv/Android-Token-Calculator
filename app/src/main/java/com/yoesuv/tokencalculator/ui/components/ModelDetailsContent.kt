@@ -49,6 +49,7 @@ import com.yoesuv.tokencalculator.domain.formatModalities
 import com.yoesuv.tokencalculator.domain.formatTokens
 import com.yoesuv.tokencalculator.domain.parsePriceInput
 import com.yoesuv.tokencalculator.domain.sanitizeBalanceInput
+import com.yoesuv.tokencalculator.ui.theme.MonoLabel
 
 /**
  * Model details sheet content — shared by the calculator (deep link + slots)
@@ -193,7 +194,7 @@ private fun PriceRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, style = MaterialTheme.typography.bodyMedium)
+            Text(label, style = MonoLabel)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     formatPriceInfo(model, kind, fx),
@@ -215,7 +216,11 @@ private fun PriceRow(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Edit,
-                        contentDescription = stringResource(R.string.price_edit_cd, label, model.displayName),
+                        contentDescription = stringResource(
+                            R.string.price_edit_cd,
+                            label,
+                            model.displayName
+                        ),
                     )
                 }
             }
@@ -295,7 +300,7 @@ fun DetailRow(label: String, value: String) {
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Text(label, style = MonoLabel)
         Text(
             value,
             style = MaterialTheme.typography.bodyMedium,

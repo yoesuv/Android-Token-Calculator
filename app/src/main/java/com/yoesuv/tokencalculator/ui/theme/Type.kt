@@ -163,8 +163,8 @@ val Typography =
 val MonoLabel = TextStyle(
     fontFamily = DmMono,
     fontWeight = FontWeight.Medium,
-    fontSize = 10.sp,
-    lineHeight = 14.sp,
+    fontSize = 14.sp,
+    lineHeight = 18.sp,
     letterSpacing = 1.sp,
 )
 

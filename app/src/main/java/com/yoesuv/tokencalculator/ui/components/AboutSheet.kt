@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.yoesuv.tokencalculator.R
@@ -95,7 +97,6 @@ fun AboutSheet(
             Text(
                 stringResource(R.string.about_disclaimer),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.subtleForeground,
             )
             Spacer(Modifier.height(16.dp))
             Text(
@@ -104,18 +105,24 @@ fun AboutSheet(
                 color = MaterialTheme.colorScheme.subtleForeground,
                 modifier = Modifier.padding(bottom = 20.dp),
             )
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                AboutLinkPill(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                AboutIconLink(
                     label = stringResource(R.string.about_link_github),
                     url = stringResource(R.string.about_link_github_url),
+                    iconRes = R.drawable.ic_github,
                 )
-                AboutLinkPill(
+                AboutIconLink(
                     label = stringResource(R.string.about_link_x),
                     url = stringResource(R.string.about_link_x_url),
+                    iconRes = R.drawable.ic_social_twitter,
                 )
-                AboutLinkPill(
+                AboutIconLink(
                     label = stringResource(R.string.about_link_coffee),
                     url = stringResource(R.string.about_link_coffee_url),
+                    iconRes = R.drawable.ic_cup_of_coffee,
                 )
             }
         }
@@ -123,32 +130,44 @@ fun AboutSheet(
 }
 
 /**
- * Vite pill link: 1px subtle border, fully rounded, DM Mono 10px uppercase —
- * matches the About popover pills in the Vite app header.
+ * Compact icon + caption link for the About sheet. Tappable icon in a 48dp
+ * circle with a tiny caption below. Keeps the row readable and scannable.
  */
 @Composable
-private fun AboutLinkPill(label: String, url: String) {
+private fun AboutIconLink(label: String, url: String, iconRes: Int) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    TextButton(
-        onClick = {
-            runCatching {
-                context.startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse(url)),
-                )
-            }.onFailure {
-                Toast.makeText(context, url, Toast.LENGTH_LONG).show()
-            }
-        },
-        modifier = Modifier
-            .clip(CircleShape)
-            .border(1.dp, colors.subtleBorder, CircleShape)
-            .solidFocusRing(shape = CircleShape, padding = 0.dp),
-        shape = CircleShape,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-        colors = ButtonDefaults.textButtonColors(contentColor = colors.subtleForeground),
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(label.uppercase(), style = MonoLabel)
+        IconButton(
+            onClick = {
+                runCatching {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(url)),
+                    )
+                }.onFailure {
+                    Toast.makeText(context, url, Toast.LENGTH_LONG).show()
+                }
+            },
+            modifier = Modifier
+                .size(48.dp)
+                .border(1.dp, colors.subtleBorder, CircleShape)
+                .solidFocusRing(shape = CircleShape, padding = 0.dp),
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = label,
+                modifier = Modifier.size(24.dp),
+                tint = colors.subtleForeground,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = label,
+            style = MonoSmall,
+            color = colors.subtleForeground,
+        )
     }
 }
 
