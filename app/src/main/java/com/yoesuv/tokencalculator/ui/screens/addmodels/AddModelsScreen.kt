@@ -54,6 +54,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yoesuv.tokencalculator.R
 import com.yoesuv.tokencalculator.adaptive.AppLayoutMode
 import com.yoesuv.tokencalculator.adaptive.AppWindowInfo
+import com.yoesuv.tokencalculator.adaptive.WidthSizeClass
 import com.yoesuv.tokencalculator.data.CurrencyPreferenceStore
 import com.yoesuv.tokencalculator.domain.CatalogContract
 import com.yoesuv.tokencalculator.domain.CatalogModel
@@ -134,6 +135,11 @@ fun AddModelsScreen(
         if (selection.alerts > 0) view.announceForAccessibility(limitNoticeText)
     }
 
+    // Inline details column only at Expanded width. Medium two-pane keeps the
+    // list and chips at usable widths and uses the sheet (Part 08).
+    val inlineDetails = windowInfo.mode == AppLayoutMode.TwoPane &&
+        windowInfo.sizeClass.widthSizeClass == WidthSizeClass.Expanded
+
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
@@ -165,6 +171,10 @@ fun AddModelsScreen(
         when (windowInfo.mode) {
             AppLayoutMode.TwoPane -> AddModelsTwoPane(
                 state = state,
+                fx = fx,
+                priceOverrides = priceOverrides,
+                inlineDetails = inlineDetails,
+                onCloseDetails = viewModel::onDetailsDismissed,
                 selection = selection,
                 catalog = catalog,
                 filtered = filtered,
@@ -204,19 +214,10 @@ fun AddModelsScreen(
         }
     }
 
-    // Model details: modal sheet on compact (portrait phone / folded /
-    // tabletop), and a details pane beside the list in TwoPane (Part 08:
-    // "a details pane beside it"; foldable unfolded Expanded = list-detail).
+    // Model details: modal sheet everywhere except inline Expanded two-pane,
+    // where the details column sits inside the TwoPane row.
     state.detailsModelId?.let { modelId ->
-        if (windowInfo.mode == AppLayoutMode.TwoPane) {
-            AddModelsDetailsPane(
-                modelId = modelId,
-                fx = fx,
-                priceOverrides = priceOverrides,
-                onClose = viewModel::onDetailsDismissed,
-                store = selectionStore,
-            )
-        } else {
+        if (!inlineDetails) {
             // skipPartiallyExpanded: open at full height so Close/prices are visible without scrolling.
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             LaunchedEffect(Unit) { sheetState.expand() }
@@ -239,10 +240,11 @@ fun AddModelsScreen(
 }
 
 /**
- * Wide-layout details pane (TwoPane): the info button shows the same
- * [ModelDetailsContent] beside the list instead of a sheet. Fixed as the
- * trailing pane so opening it never changes the list's width or scroll
- * position (Part 08: selection keeps the list scroll).
+ * Inline details column (Expanded TwoPane): the info action shows the same
+ * [ModelDetailsContent] between the list and the chips column. It has no header
+ * of its own, because the content already shows the model name and a Close button.
+ * Its width is a weight, so it follows the window instead of a fixed 340dp.
+ * The content scrolls itself, so this column must not scroll.
  */
 @Composable
 private fun AddModelsDetailsPane(
@@ -253,32 +255,14 @@ private fun AddModelsDetailsPane(
     store: ModelSelectionStore,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxHeight()
-            .width(340.dp)
-            .verticalScroll(rememberScrollState())
-            .padding(top = 8.dp, bottom = 24.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.model_details),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f).padding(start = 20.dp),
-            )
-            IconButton(onClick = onClose) {
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = stringResource(R.string.close),
-                )
-            }
-        }
+    Column(modifier = modifier) {
         ModelDetailsContent(
             model = store.modelById(modelId),
             fx = fx,
             priceOverrides = priceOverrides,
             onSavePrice = { kind, cents -> store.setPriceOverride(modelId, kind, cents) },
             onDismiss = onClose,
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -512,12 +496,20 @@ private fun AddModelsTwoPane(
     onDone: () -> Unit,
     store: ModelSelectionStore,
     viewModel: AddModelsViewModel,
+    fx: Fx,
+    priceOverrides: PriceOverrideMap,
+    inlineDetails: Boolean,
+    onCloseDetails: () -> Unit,
 ) {
     val selectedModels = store.selectedModels(selection)
+    // With details open the row is list | details | chips; otherwise list | chips.
+    val detailsId = if (inlineDetails) state.detailsModelId else null
+    val listWeight = if (detailsId != null) 0.40f else 0.62f
+    val sideWeight = if (detailsId != null) 0.24f else 0.38f
     Row(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.62f)
+                .weight(listWeight)
                 .fillMaxSize()
                 .padding(
                     top = contentPadding.calculateTopPadding(),
@@ -549,9 +541,25 @@ private fun AddModelsTwoPane(
                 modifier = Modifier.weight(1f),
             )
         }
+        detailsId?.let { modelId ->
+            AddModelsDetailsPane(
+                modelId = modelId,
+                fx = fx,
+                priceOverrides = priceOverrides,
+                onClose = onCloseDetails,
+                store = store,
+                modifier = Modifier
+                    .weight(0.36f)
+                    .fillMaxHeight()
+                    .padding(
+                        top = contentPadding.calculateTopPadding(),
+                        bottom = contentPadding.calculateBottomPadding(),
+                    ),
+            )
+        }
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.38f)
+                .weight(sideWeight)
                 .fillMaxSize()
                 .padding(
                     top = contentPadding.calculateTopPadding(),

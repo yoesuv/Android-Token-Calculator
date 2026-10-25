@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,15 +14,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +38,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -45,6 +49,8 @@ import com.yoesuv.tokencalculator.ui.theme.mutedForeground
 import com.yoesuv.tokencalculator.ui.theme.panel
 import com.yoesuv.tokencalculator.ui.theme.subtleBorder
 import com.yoesuv.tokencalculator.ui.theme.subtleForeground
+
+private val DisclaimerShape = RoundedCornerShape(16.dp)
 
 /**
  * Compact, accessible "About" surface (Part 01): app + version info, the
@@ -83,43 +89,47 @@ fun AboutSheet(
                 )
                 IconButton(onClick = onDismiss) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = Icons.Outlined.Close,
                         contentDescription = stringResource(R.string.close),
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(
+                modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+                color = MaterialTheme.colorScheme.subtleBorder,
+            )
             Text(
                 stringResource(R.string.about_blurb),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                stringResource(R.string.about_disclaimer),
-                style = MaterialTheme.typography.bodyMedium,
+            Spacer(Modifier.height(16.dp))
+            DisclaimerCard(
+                title = stringResource(R.string.about_disclaimer_title),
+                body = stringResource(R.string.about_disclaimer),
             )
             Spacer(Modifier.height(16.dp))
             Text(
                 stringResource(R.string.about_version, versionName).uppercase(),
                 style = MonoSmall,
                 color = MaterialTheme.colorScheme.subtleForeground,
-                modifier = Modifier.padding(bottom = 20.dp),
+                modifier = Modifier.padding(bottom = 12.dp),
             )
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AboutIconLink(
+                AboutLinkButton(
                     label = stringResource(R.string.about_link_github),
                     url = stringResource(R.string.about_link_github_url),
                     iconRes = R.drawable.ic_github,
                 )
-                AboutIconLink(
+                AboutLinkButton(
                     label = stringResource(R.string.about_link_x),
                     url = stringResource(R.string.about_link_x_url),
                     iconRes = R.drawable.ic_social_twitter,
                 )
-                AboutIconLink(
+                AboutLinkButton(
                     label = stringResource(R.string.about_link_coffee),
                     url = stringResource(R.string.about_link_coffee_url),
                     iconRes = R.drawable.ic_cup_of_coffee,
@@ -130,44 +140,64 @@ fun AboutSheet(
 }
 
 /**
- * Compact icon + caption link for the About sheet. Tappable icon in a 48dp
- * circle with a tiny caption below. Keeps the row readable and scannable.
+ * Tinted note for the data-accuracy warning, so the caveat is read as a
+ * warning rather than as part of the intro paragraph.
  */
 @Composable
-private fun AboutIconLink(label: String, url: String, iconRes: Int) {
-    val context = LocalContext.current
-    val colors = MaterialTheme.colorScheme
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+private fun DisclaimerCard(title: String, body: String) {
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = DisclaimerShape,
+        colors = androidx.compose.material3.CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        ),
     ) {
-        IconButton(
-            onClick = {
-                runCatching {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(url)),
-                    )
-                }.onFailure {
-                    Toast.makeText(context, url, Toast.LENGTH_LONG).show()
-                }
-            },
-            modifier = Modifier
-                .size(48.dp)
-                .border(1.dp, colors.subtleBorder, CircleShape)
-                .solidFocusRing(shape = CircleShape, padding = 0.dp),
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.Top,
         ) {
             Icon(
-                painter = painterResource(iconRes),
-                contentDescription = label,
-                modifier = Modifier.size(24.dp),
-                tint = colors.subtleForeground,
+                imageVector = Icons.Outlined.Warning,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
             )
+            Spacer(Modifier.size(12.dp))
+            Column {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(4.dp))
+                Text(body, style = MaterialTheme.typography.bodyMedium)
+            }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = label,
-            style = MonoSmall,
-            color = colors.subtleForeground,
+    }
+}
+
+/**
+ * Tonal link button with a brand icon and a visible text label. The label is
+ * the accessible name, so the icon is decorative. Filled tonal buttons meet
+ * the 48dp touch target and read as tappable.
+ */
+@Composable
+private fun AboutLinkButton(label: String, url: String, iconRes: Int) {
+    val context = LocalContext.current
+    FilledTonalButton(
+        onClick = {
+            runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(url)),
+                )
+            }.onFailure {
+                Toast.makeText(context, url, Toast.LENGTH_LONG).show()
+            }
+        },
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
         )
+        Spacer(Modifier.size(8.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -192,7 +222,7 @@ fun AboutTriggerPill(onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(
-                imageVector = Icons.Filled.Info,
+                imageVector = Icons.Outlined.Info,
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
                 tint = colors.mutedForeground,

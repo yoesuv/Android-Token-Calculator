@@ -89,6 +89,13 @@ object AppTokens {
     val iconChipCoolBg = ColorSchemePair(Color(0xFFE8EEF7), Color(0xFF242B36))
     val iconChipCoolFg = ColorSchemePair(Color(0xFF52729F), Color(0xFF8FA9CD))
 
+    // --- Secondary container (M3 `secondaryContainer` / `onSecondaryContainer`) ---
+    // Reuses the warm icon-chip pair as the tonal container, with the warm
+    // dark/light values as text, so FilledTonalButton, selected FilterChip and
+    // tonal pills stay inside the brand palette instead of M3 baseline.
+    val secondaryContainer = ColorSchemePair(Color(0xFFF5E9E3), Color(0xFF3A2B24))
+    val onSecondaryContainer = ColorSchemePair(Color(0xFF3A2B24), Color(0xFFF5E9E3))
+
     // --- Status indicators -------------------------------------------------
     val availabilityCheck = ColorSchemePair(Color(0xFF477153), Color(0xFF7AA888))
 

@@ -76,11 +76,14 @@
     <string name="modalities">Modalities</string>
     <string name="released">Released</string>
     <string name="knowledge_cutoff">Knowledge cutoff</string>
+    <string name="pricing_section">Pricing · per 1M tokens</string>
+    <string name="specs_section">Specifications</string>
 
     <!-- About surface -->
     <string name="about">About</string>
     <string name="about_token_calculator">About Token Calculator</string>
     <string name="about_blurb">A pocket calculator for AI pricing: enter your budget in your local currency and see how many tokens it buys across different models — pricing and live FX rates come from a live model catalog, with an adjustable cache/input/output usage mix so the estimate matches how you actually use each model.</string>
+    <string name="about_disclaimer_title">Data accuracy</string>
     <string name="about_disclaimer">The data is collected manually from various sources and may be inaccurate or out of date. Please verify any pricing information with the official model provider before making decisions based on it.</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_link_github">GitHub</string>

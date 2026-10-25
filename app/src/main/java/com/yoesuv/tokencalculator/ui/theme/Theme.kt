@@ -18,6 +18,8 @@ import com.yoesuv.tokencalculator.ui.theme.AppTokens.subtleBorder
 import com.yoesuv.tokencalculator.ui.theme.AppTokens.subtleSurface
 import com.yoesuv.tokencalculator.ui.theme.AppTokens.coverageSurface
 import com.yoesuv.tokencalculator.ui.theme.AppTokens.onCoverageSurface
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.secondaryContainer
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.onSecondaryContainer
 
 /**
  * Material 3 schemes built exclusively from the Vite palette in [AppTokens] —
@@ -56,6 +58,13 @@ internal val DarkTokenScheme = darkColorScheme(
     // Coverage block: was M3 baseline indigo (#4F378B).
     primaryContainer = coverageSurface.dark,
     onPrimaryContainer = onCoverageSurface.dark,
+    secondaryContainer = secondaryContainer.dark,
+    onSecondaryContainer = onSecondaryContainer.dark,
+    // Warm brand tone for warning/notice surfaces (About disclaimer card).
+    tertiary = AppTokens.iconChipWarmFg.dark,
+    onTertiary = Color(0xFF3A2B24),
+    tertiaryContainer = AppTokens.iconChipWarmBg.dark,
+    onTertiaryContainer = Color(0xFFF5E9E3),
 )
 
 internal val LightTokenScheme = lightColorScheme(
@@ -83,6 +92,13 @@ internal val LightTokenScheme = lightColorScheme(
     // Same pair the light theme already rendered (M3 baseline values).
     primaryContainer = coverageSurface.light,
     onPrimaryContainer = onCoverageSurface.light,
+    secondaryContainer = secondaryContainer.light,
+    onSecondaryContainer = onSecondaryContainer.light,
+    // Warm brand tone for warning/notice surfaces (About disclaimer card).
+    tertiary = AppTokens.iconChipWarmFg.light,
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = AppTokens.iconChipWarmBg.light,
+    onTertiaryContainer = Color(0xFF3A2B24),
 )
 
 @Composable
