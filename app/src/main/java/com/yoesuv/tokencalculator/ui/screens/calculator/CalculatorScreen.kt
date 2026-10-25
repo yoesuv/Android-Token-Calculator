@@ -1,6 +1,5 @@
 package com.yoesuv.tokencalculator.ui.screens.calculator
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,14 +21,12 @@ import androidx.compose.foundation.lazy.items as listItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -72,34 +69,24 @@ import com.yoesuv.tokencalculator.data.CurrencyPreferenceStore
 import com.yoesuv.tokencalculator.data.ExchangeRateStore
 import com.yoesuv.tokencalculator.domain.CatalogModel
 import com.yoesuv.tokencalculator.domain.SelectionState
-import com.yoesuv.tokencalculator.domain.UsageMix
 import com.yoesuv.tokencalculator.domain.CatalogContract
-import com.yoesuv.tokencalculator.domain.CoverageResult
-import com.yoesuv.tokencalculator.domain.PriceKind
-import com.yoesuv.tokencalculator.domain.TokenFormat
-import com.yoesuv.tokencalculator.domain.formatPriceInfo
+import com.yoesuv.tokencalculator.domain.UsageMix
 import com.yoesuv.tokencalculator.domain.currencyConfig
-import com.yoesuv.tokencalculator.domain.Pricing
-import com.yoesuv.tokencalculator.domain.formatMoney
-import com.yoesuv.tokencalculator.domain.formatTokens
 import com.yoesuv.tokencalculator.domain.makeFx
 import com.yoesuv.tokencalculator.domain.ratePerUSD
 import com.yoesuv.tokencalculator.ui.ModelSelectionStore
 import com.yoesuv.tokencalculator.ui.SelectionStatus
 import com.yoesuv.tokencalculator.ui.components.AboutSheet
-import com.yoesuv.tokencalculator.ui.components.ProviderMark
 import com.yoesuv.tokencalculator.ui.components.AdaptiveCalculatorTopBar
 import com.yoesuv.tokencalculator.ui.components.CtaButton
+import com.yoesuv.tokencalculator.ui.components.ModelCard
+import com.yoesuv.tokencalculator.ui.components.ModelCardEnv
 import com.yoesuv.tokencalculator.ui.components.elevatedCardBorder
 import com.yoesuv.tokencalculator.ui.components.elevatedCardColors
-import com.yoesuv.tokencalculator.ui.components.insetBorder
 import com.yoesuv.tokencalculator.ui.components.sectionCardElevation
 import com.yoesuv.tokencalculator.ui.components.sectionShadow
 import com.yoesuv.tokencalculator.ui.components.solidFocusRing
 import com.yoesuv.tokencalculator.ui.components.ModelDetailsContent
-import com.yoesuv.tokencalculator.ui.theme.coverageBorder
-import com.yoesuv.tokencalculator.ui.theme.coverageSurface
-import com.yoesuv.tokencalculator.ui.theme.onCoverageSurface
 import kotlinx.coroutines.flow.first
 
 /**
@@ -296,13 +283,6 @@ fun CalculatorScreen(
 // ---------------------------------------------------------------------------
 // Stacked (portrait / folded / compact)
 // ---------------------------------------------------------------------------
-
-/** Per-composition card environment: FX table + USD balance + committed mix. */
-private data class ModelCardEnv(
-    val fx: com.yoesuv.tokencalculator.domain.Fx,
-    val balanceUsd: Double,
-    val usageMix: UsageMix,
-)
 
 @Composable
 private fun CalculatorStacked(
@@ -635,133 +615,6 @@ private fun EmptySelection() {
     )
 }
 
-@Composable
-private fun ModelCard(
-    model: CatalogModel,
-    env: ModelCardEnv,
-    onOpenDetails: () -> Unit,
-    onRemove: () -> Unit,
-) {
-    // Accessible per-model label per Part 06 ("such as Remove Model A").
-    val removeLabel = stringResource(R.string.remove_model_name, model.displayName)
-    ElevatedCard(
-        onClick = onOpenDetails,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .sectionShadow()
-            .elevatedCardBorder(shape = RoundedCornerShape(20.dp)),
-        shape = RoundedCornerShape(20.dp),
-        colors = elevatedCardColors(),
-        elevation = sectionCardElevation(),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ProviderMark(provider = model.provider)
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        model.displayName,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        model.provider,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(
-                    onClick = onRemove,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = removeLabel,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            CoverageBlock(
-                label = stringResource(R.string.estimated_coverage),
-                coverage = Pricing.coverageFor(env.balanceUsd, model, env.usageMix),
-            )
-            Spacer(Modifier.height(12.dp))
-            PriceRowCompact(R.string.input_price, formatPriceInfo(model, PriceKind.INPUT, env.fx))
-            PriceRowCompact(R.string.output_price, formatPriceInfo(model, PriceKind.OUTPUT, env.fx))
-        }
-    }
-}
-
-/**
- * Coverage line: "Estimated coverage" caption + the estimate. Paid coverage
- * is tiered tokens (value + unit split across two nodes); Unlimited and
- * Unavailable render their own words (never a zero sentinel — Part 02).
- */
-@Composable
-private fun CoverageBlock(
-    label: String,
-    coverage: CoverageResult,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                // Explicit token instead of M3's `primaryContainer`, whose
-                // baseline dark value (#4F378B indigo) is not part of this
-                // palette and rendered as a saturated slab under the cards.
-                color = MaterialTheme.colorScheme.coverageSurface,
-                shape = RoundedCornerShape(12.dp),
-            )
-            .insetBorder(
-                color = MaterialTheme.colorScheme.coverageBorder,
-                shape = RoundedCornerShape(12.dp),
-            )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onCoverageSurface,
-        )
-        CoverageValue(coverage)
-    }
-}
-
-@Composable
-private fun CoverageValue(coverage: CoverageResult) {
-    when (coverage) {
-        is CoverageResult.Paid -> {
-            val tokens = TokenFormat.formatTokenCount(coverage.tokens)
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    tokens.value,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                if (tokens.unit.isNotEmpty()) {
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        tokens.unit,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(bottom = 3.dp),
-                    )
-                }
-            }
-        }
-        CoverageResult.Unlimited -> Text(
-            stringResource(R.string.coverage_unlimited),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        CoverageResult.Unavailable -> Text(
-            stringResource(R.string.coverage_unavailable),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.primary,
-        )
-    }
-}
-
 /** Card price row: "Input: Rp 30.000 / 1M" (Part 06 spec sample). */
 @Composable
 private fun PriceRow(labelRes: Int, price: String) {
@@ -780,25 +633,6 @@ private fun PriceRow(labelRes: Int, price: String) {
         Text(
             stringResource(R.string.price_per_1m, stringResource(labelRes) + ": " + price),
             style = MaterialTheme.typography.bodySmall,
-        )
-    }
-}
-
-@Composable
-private fun PriceRowCompact(labelRes: Int, price: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            stringResource(labelRes),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            stringResource(R.string.price_per_1m, price),
-            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }
