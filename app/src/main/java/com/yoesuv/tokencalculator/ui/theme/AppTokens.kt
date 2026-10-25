@@ -201,6 +201,10 @@ val androidx.compose.material3.ColorScheme.iconChipCoolBg: Color
 val androidx.compose.material3.ColorScheme.iconChipCoolFg: Color
     get() = AppTokens.iconChipCoolFg.resolve(darkScheme())
 
+/** Cool brand tone (re-used for output share) so it reads distinct from input. */
+val androidx.compose.material3.ColorScheme.coolFg: Color
+    get() = AppTokens.iconChipCoolFg.resolve(darkScheme())
+
 val androidx.compose.material3.ColorScheme.availabilityCheck: Color
     get() = AppTokens.availabilityCheck.resolve(darkScheme())
 

@@ -52,6 +52,8 @@
     <string name="usage_total_percent">Total %1$d%%</string>
     <string name="usage_redistribution_note">Adjusting one share redistributes the others to keep the total 100%%.</string>
     <string name="usage_default_note">Default: %1$d%% cache · %2$d%% input · %3$d%% output</string>
+    <string name="composition_section">Composition</string>
+    <string name="preview_section">Live preview</string>
     <string name="reset">Reset</string>
     <string name="apply">Apply</string>
     <string name="close">Close</string>
