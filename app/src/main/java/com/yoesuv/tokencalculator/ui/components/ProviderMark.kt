@@ -1,6 +1,5 @@
 package com.yoesuv.tokencalculator.ui.components
 
-import android.content.res.Configuration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,7 +23,20 @@ import com.yoesuv.tokencalculator.R
 import com.yoesuv.tokencalculator.ui.theme.TokenCalculatorTheme
 import com.yoesuv.tokencalculator.ui.theme.iconChipNeutralBg
 import com.yoesuv.tokencalculator.ui.theme.iconChipNeutralFg
+import com.yoesuv.tokencalculator.ui.theme.isDarkScheme
 import com.yoesuv.tokencalculator.ui.theme.subtleBorder
+
+/**
+ * A brand mark and, where the brand needs one, its dark-surface variant.
+ *
+ * Most marks carry their own brand colour and read on either chip, so [dark]
+ * defaults to [light] and there is nothing extra to ship. Marks drawn in
+ * near-black ink are the exception: black is 18.4:1 on the light chip but only
+ * 1.8:1 on the dark one, so they ship a white-ink twin instead.
+ */
+private data class ProviderLogo(val light: Int, val dark: Int = light) {
+    fun resolve(isDark: Boolean): Int = if (isDark) dark else light
+}
 
 /**
  * Brand marks shipped as bitmap assets, keyed by the catalog's lowercase
@@ -34,26 +46,34 @@ import com.yoesuv.tokencalculator.ui.theme.subtleBorder
  * nothing else in the chip moves. Providers with no entry — and the API's
  * `other` bucket — fall back to the initial glyph.
  */
-private val PROVIDER_LOGOS: Map<String, Int> = mapOf(
-    "anthropic" to R.drawable.ic_claude,
-    "deepseek" to R.drawable.ic_deepseek,
-    "google" to R.drawable.ic_gemini,
-    "meta" to R.drawable.ic_meta,
-    "x-ai" to R.drawable.ic_grok,
-    "openai" to R.drawable.ic_openai,
-    "minimax" to R.drawable.ic_minimax,
-    "moonshotai" to R.drawable.ic_moonshot,
-    "tencent" to R.drawable.ic_hunyuan,
-    "z-ai" to R.drawable.ic_zhipu,
-    "stepfun" to R.drawable.ic_stepfun,
-    "upstage" to R.drawable.ic_upstage,
-    "xiaomi" to R.drawable.ic_xiaomimimo,
-    "mistralai" to R.drawable.ic_mistral,
-    "qwen" to R.drawable.ic_qwen,
+private val PROVIDER_LOGOS: Map<String, ProviderLogo> = mapOf(
+    "anthropic" to ProviderLogo(R.drawable.ic_claude),
+    "deepseek" to ProviderLogo(R.drawable.ic_deepseek),
+    "google" to ProviderLogo(R.drawable.ic_gemini),
+    "meta" to ProviderLogo(R.drawable.ic_meta),
+    "x-ai" to ProviderLogo(R.drawable.ic_grok, dark = R.drawable.ic_grok_dark),
+    "openai" to ProviderLogo(R.drawable.ic_openai, dark = R.drawable.ic_openai_dark),
+    "minimax" to ProviderLogo(R.drawable.ic_minimax),
+    "moonshotai" to ProviderLogo(R.drawable.ic_moonshot, dark = R.drawable.ic_moonshot_dark),
+    "tencent" to ProviderLogo(R.drawable.ic_hunyuan),
+    "z-ai" to ProviderLogo(R.drawable.ic_zhipu, dark = R.drawable.ic_zhipu_dark),
+    "stepfun" to ProviderLogo(R.drawable.ic_stepfun, dark = R.drawable.ic_stepfun_dark),
+    "upstage" to ProviderLogo(R.drawable.ic_upstage),
+    "xiaomi" to ProviderLogo(R.drawable.ic_xiaomimimo, dark = R.drawable.ic_xiaomimimo_dark),
+    "mistralai" to ProviderLogo(R.drawable.ic_mistral),
+    "qwen" to ProviderLogo(R.drawable.ic_qwen),
 )
 
-/** The bundled brand mark for [provider], or null to use the initial glyph. */
-private fun providerLogo(provider: String): Int? = PROVIDER_LOGOS[provider.trim().lowercase()]
+/**
+ * The bundled brand mark for [provider] for the scheme the chip is drawn in,
+ * or null to use the initial glyph.
+ *
+ * [isDark] must come from `MaterialTheme.colorScheme.isDarkScheme` — the very
+ * same signal the chip background resolves through — so the mark and the
+ * surface behind it can never disagree.
+ */
+private fun providerLogo(provider: String, isDark: Boolean): Int? =
+    PROVIDER_LOGOS[provider.trim().lowercase()]?.resolve(isDark)
 
 /** 38dp chip with an 8dp gutter, so the mark reads as a logo and not a slab. */
 private val ProviderLogoSize = 22.dp
@@ -70,7 +90,10 @@ private val ProviderLogoSize = 22.dp
  */
 @Composable
 fun ProviderMark(provider: String, modifier: Modifier = Modifier) {
-    val logo = providerLogo(provider)
+    // Resolved from the ColorScheme, never from isSystemInDarkTheme(): the app's
+    // dark mode is a saved preference, so the two desync the moment the user
+    // overrides the OS and the mark would land on the wrong chip.
+    val logo = providerLogo(provider, MaterialTheme.colorScheme.isDarkScheme)
     Box(
         modifier = modifier
             .size(38.dp)
@@ -108,28 +131,39 @@ fun ProviderMark(provider: String, modifier: Modifier = Modifier) {
 // Previews
 // ---------------------------------------------------------------------------
 
-/** A bundled logo next to the initial-glyph fallback for unbundled providers. */
-@Preview(name = "ProviderMark — light", showBackground = true, widthDp = 300, heightDp = 64)
-@Preview(
-    name = "ProviderMark — dark",
-    showBackground = true,
-    widthDp = 300,
-    heightDp = 64,
-    uiMode = Configuration.UI_MODE_NIGHT_YES,
-)
+/**
+ * A bundled logo, a logo that swaps ink per scheme (openai), and the
+ * initial-glyph fallback for unbundled providers.
+ */
 @Composable
-private fun ProviderMarkPreview() {
-    TokenCalculatorTheme {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ProviderMark("anthropic")
-            ProviderMark("openai")
-            ProviderMark("moonshotai")
-            ProviderMark("other")
-            ProviderMark("")
-        }
+private fun ProviderMarkRow() {
+    Row(
+        modifier = Modifier.padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ProviderMark("anthropic")
+        ProviderMark("openai")
+        ProviderMark("moonshotai")
+        ProviderMark("other")
+        ProviderMark("")
     }
+}
+
+/**
+ * The scheme is pinned explicitly rather than driven by `uiMode`, because that
+ * is precisely how the app runs: `MainActivity` feeds the theme from the saved
+ * preference, which is free to disagree with the OS. Pinning it here keeps the
+ * preview honest and makes the dark openai mark deterministic.
+ */
+@Preview(name = "ProviderMark — light", showBackground = true, widthDp = 340, heightDp = 64)
+@Composable
+private fun ProviderMarkLightPreview() {
+    TokenCalculatorTheme(darkTheme = false) { ProviderMarkRow() }
+}
+
+@Preview(name = "ProviderMark — dark", showBackground = true, widthDp = 340, heightDp = 64)
+@Composable
+private fun ProviderMarkDarkPreview() {
+    TokenCalculatorTheme(darkTheme = true) { ProviderMarkRow() }
 }
