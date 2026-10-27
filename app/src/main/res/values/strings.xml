@@ -63,6 +63,10 @@
     <string name="done_count">Done · %1$d of %2$d selected</string>
     <!-- Part 04: exact blocked-pick copy (Vite ModelPickerSection LIMIT_NOTICE). -->
     <string name="model_limit_reached">%1$d models selected. Remove one to compare another.</string>
+    <!-- Selection strip + meter (Part 08). -->
+    <string name="selected_section">Selected</string>
+    <string name="selected_counter">%1$d of %2$d selected</string>
+    <string name="no_match_title">No matching models</string>
 
     <!-- Model details facts -->
     <string name="detail_input_price">Input price</string>

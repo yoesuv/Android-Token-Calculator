@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yoesuv.tokencalculator.R
@@ -78,6 +79,48 @@ private fun providerLogo(provider: String, isDark: Boolean): Int? =
 /** 38dp chip with an 8dp gutter, so the mark reads as a logo and not a slab. */
 private val ProviderLogoSize = 22.dp
 
+/** The default chip size — the Vite `ProviderMark` mark. */
+private val ProviderChipSize = 38.dp
+
+/**
+ * Human-readable provider name for section headers and chips.
+ *
+ * The catalog keys providers by their API namespace (`anthropic`,
+ * `moonshotai`, `x-ai`, …), which reads as machine noise in a heading. This
+ * maps the namespaces that have a known brand spelling to it and falls back
+ * to a title-cased namespace for anything new, so a provider added to the
+ * catalog never renders as a blank or shouty label.
+ */
+private val PROVIDER_NAMES: Map<String, String> = mapOf(
+    "anthropic" to "Anthropic",
+    "deepseek" to "DeepSeek",
+    "google" to "Google",
+    "meta" to "Meta",
+    "x-ai" to "xAI",
+    "openai" to "OpenAI",
+    "minimax" to "minimax",
+    "moonshotai" to "Moonshot AI",
+    "tencent" to "Tencent",
+    "z-ai" to "Z.ai",
+    "stepfun" to "StepFun",
+    "upstage" to "Upstage",
+    "xiaomi" to "Xiaomi",
+    "mistralai" to "Mistral",
+    "qwen" to "Qwen",
+    "other" to "Other",
+)
+
+/** Brand spelling for [provider], or a title-cased fallback for unknown ones. */
+fun providerDisplayName(provider: String): String {
+    val key = provider.trim().lowercase()
+    PROVIDER_NAMES[key]?.let { return it }
+    if (key.isEmpty()) return "Other"
+    return key.split('-', ' ', '_')
+        .joinToString(" ") { part ->
+            part.replaceFirstChar { it.uppercase() }
+        }
+}
+
 /**
  * Shared provider chip — port of the Vite `ProviderMark` (`38px` brand mark
  * used by the picker grid, the picker slot strip, and the comparison slots).
@@ -89,22 +132,30 @@ private val ProviderLogoSize = 22.dp
  * `ProviderMark.css`.
  */
 @Composable
-fun ProviderMark(provider: String, modifier: Modifier = Modifier) {
+fun ProviderMark(
+    provider: String,
+    modifier: Modifier = Modifier,
+    size: Dp = ProviderChipSize,
+) {
     // Resolved from the ColorScheme, never from isSystemInDarkTheme(): the app's
     // dark mode is a saved preference, so the two desync the moment the user
     // overrides the OS and the mark would land on the wrong chip.
     val logo = providerLogo(provider, MaterialTheme.colorScheme.isDarkScheme)
+    // Every inner metric scales with the chip so the mark keeps its
+    // proportions in the picker rows (34dp) and the selection chips.
+    val radius = size * (9f / 38f)
+    val glyphSize = size * (22f / 38f)
     Box(
         modifier = modifier
-            .size(38.dp)
+            .size(size)
             .background(
                 color = MaterialTheme.colorScheme.iconChipNeutralBg,
-                shape = RoundedCornerShape(9.dp),
+                shape = RoundedCornerShape(radius),
             )
             .border(
                 width = 1.dp,
                 color = MaterialTheme.colorScheme.subtleBorder,
-                shape = RoundedCornerShape(9.dp),
+                shape = RoundedCornerShape(radius),
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -114,13 +165,13 @@ fun ProviderMark(provider: String, modifier: Modifier = Modifier) {
             Image(
                 painter = painterResource(logo),
                 contentDescription = null,
-                modifier = Modifier.size(ProviderLogoSize),
+                modifier = Modifier.size(glyphSize),
             )
         } else {
             Text(
                 text = provider.uppercase().take(1).ifEmpty { "?" },
                 color = MaterialTheme.colorScheme.iconChipNeutralFg,
-                fontSize = 22.sp,
+                fontSize = (22f * size.value / 38f).sp,
                 fontWeight = FontWeight.Bold,
             )
         }

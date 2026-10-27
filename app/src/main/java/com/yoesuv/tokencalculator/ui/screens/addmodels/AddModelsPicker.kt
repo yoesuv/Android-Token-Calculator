@@ -1,0 +1,931 @@
+package com.yoesuv.tokencalculator.ui.screens.addmodels
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.yoesuv.tokencalculator.R
+import com.yoesuv.tokencalculator.domain.CatalogContract
+import com.yoesuv.tokencalculator.domain.CatalogModel
+import com.yoesuv.tokencalculator.ui.SelectionStatus
+import com.yoesuv.tokencalculator.ui.components.CtaButton
+import com.yoesuv.tokencalculator.ui.components.ProviderMark
+import com.yoesuv.tokencalculator.ui.components.providerDisplayName
+import com.yoesuv.tokencalculator.ui.theme.MonoSmall
+import com.yoesuv.tokencalculator.ui.theme.focusIndicator
+import com.yoesuv.tokencalculator.ui.theme.inputBackground
+import com.yoesuv.tokencalculator.ui.theme.mutedForeground
+import com.yoesuv.tokencalculator.ui.theme.subtleBorder
+import com.yoesuv.tokencalculator.ui.theme.subtleForeground
+import com.yoesuv.tokencalculator.ui.theme.subtleSurface
+
+/**
+ * The Add-models picker surfaces (Part 04 + Part 08), polished as one
+ * "editorial" system: a custom search field, a selection strip, provider
+ * sections with sticky headers, and a bottom action bar.
+ *
+ * The rules the stock implementation broke, and that these components honour:
+ *
+ * - **Selection is never colour alone** (Part 09): a selected row gains a
+ *   crimson accent rail, a filled check disc instead of an empty ring, a
+ *   tinted card, and a heavier border — four independent signals.
+ * - **The five-model limit stays visible** (Part 08): the strip shows one slot
+ *   per free model as a dashed ghost chip, and the top bar carries a dot
+ *   meter of the same count.
+ * - **Nothing is clipped at large font sizes** (Part 09): rows size to their
+ *   content, names and API ids ellipsize, no height is hard-coded.
+ */
+
+// --- shared shapes ---------------------------------------------------------
+
+/** Row card radius. */
+private val RowShape = RoundedCornerShape(18.dp)
+
+/** Selection chip radius. */
+private val ChipShape = RoundedCornerShape(12.dp)
+
+/** Search field radius. */
+private val FieldShape = RoundedCornerShape(14.dp)
+
+/** Horizontal gutter shared by every picker surface. */
+private val Gutter = 20.dp
+
+// ---------------------------------------------------------------------------
+// Search
+// ---------------------------------------------------------------------------
+
+/**
+ * The picker search field.
+ *
+ * Replaces the stock outlined text field: a filled input surface with a
+ * leading search glyph, a clear action that exists only while there is a
+ * query, and a SOLID focus border (the palette's focus-indicator token)
+ * instead of the default hairline — the app's rule is that focus must never
+ * be signalled by an alpha-thinned ring (Part 09).
+ */
+@Composable
+fun ModelSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+
+    BasicTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .onFocusChanged { focused = it.hasFocus }
+            .clip(FieldShape)
+            .background(MaterialTheme.colorScheme.inputBackground, FieldShape)
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) {
+                    MaterialTheme.colorScheme.focusIndicator
+                } else {
+                    MaterialTheme.colorScheme.outline
+                },
+                shape = FieldShape,
+            ),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(
+            color = MaterialTheme.colorScheme.onSurface,
+        ),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+        decorationBox = { innerTextField ->
+            Row(
+                modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = if (focused) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Box(modifier = Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.search_models),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    innerTextField()
+                }
+                if (query.isNotEmpty()) {
+                    IconButton(
+                        onClick = { onQueryChange("") },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.clear_search),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        },
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Selection strip
+// ---------------------------------------------------------------------------
+
+/**
+ * The selected-models strip: a mono "SELECTED" eyebrow with the running
+ * count, then one chip per selected model followed by one dashed ghost slot
+ * per free slot, so the five-model ceiling is visible at all times (Part 08).
+ *
+ * The chips scroll horizontally, so a long model name never pushes the free
+ * slots off screen.
+ */
+@Composable
+fun SelectedModelsStrip(
+    selectedModels: List<CatalogModel>,
+    maxSelected: Int,
+    canAdd: Boolean,
+    onRemove: (String) -> Unit,
+    onAddFirstAvailable: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.selected_section).uppercase(),
+                style = MonoSmall,
+                color = MaterialTheme.colorScheme.mutedForeground,
+                modifier = Modifier.weight(1f),
+            )
+            SelectionProgress(
+                selectedCount = selectedModels.size,
+                maxSelected = maxSelected,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            selectedModels.forEach { model ->
+                SelectedModelChip(
+                    model = model,
+                    onRemove = { onRemove(model.id) },
+                )
+            }
+            repeat((maxSelected - selectedModels.size).coerceAtLeast(0)) {
+                EmptySlotChip(
+                    enabled = canAdd,
+                    onClick = onAddFirstAvailable,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The same selection surface as [SelectedModelsStrip], but as a raised card
+ * that wraps its chips — used by the two-pane layout, where the chips live in
+ * their own column instead of one scrolling row.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SelectedModelsPanel(
+    selectedModels: List<CatalogModel>,
+    maxSelected: Int,
+    canAdd: Boolean,
+    onRemove: (String) -> Unit,
+    onAddFirstAvailable: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RowShape,
+        color = MaterialTheme.colorScheme.subtleSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.subtleBorder),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.selected_section).uppercase(),
+                    style = MonoSmall,
+                    color = MaterialTheme.colorScheme.mutedForeground,
+                    modifier = Modifier.weight(1f),
+                )
+                SelectionProgress(
+                    selectedCount = selectedModels.size,
+                    maxSelected = maxSelected,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                selectedModels.forEach { model ->
+                    SelectedModelChip(
+                        model = model,
+                        onRemove = { onRemove(model.id) },
+                    )
+                }
+                repeat((maxSelected - selectedModels.size).coerceAtLeast(0)) {
+                    EmptySlotChip(
+                        enabled = canAdd,
+                        onClick = onAddFirstAvailable,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One selected model as a chip: provider mark, name, remove action.
+ *
+ * The chip body is the palette's warm tonal container and the *mark* carries
+ * the brand accent, so "selected" is one visual language across the strip,
+ * the rows, and the top-bar meter.
+ */
+@Composable
+fun SelectedModelChip(
+    model: CatalogModel,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = ChipShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 6.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProviderMark(provider = model.provider, size = 22.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = model.displayName,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            IconButton(
+                onClick = onRemove,
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = stringResource(
+                        R.string.remove_model_name,
+                        model.displayName,
+                    ),
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * A free slot, drawn as a dashed ghost chip. Tapping it selects the first
+ * available model (the visible results first, then the whole catalog) — the
+ * same action the old "+ Add" chip offered, but the dashed outline makes it
+ * read as an empty slot rather than a sixth model.
+ */
+@Composable
+private fun EmptySlotChip(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val outline = if (enabled) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.outline
+    }
+    Box(
+        modifier = modifier
+            .clip(ChipShape)
+            .background(MaterialTheme.colorScheme.surface, ChipShape)
+            .drawBehind {
+                val radius = 12.dp.toPx()
+                drawRoundRect(
+                    color = outline,
+                    cornerRadius = CornerRadius(radius),
+                    style = Stroke(
+                        width = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(5.dp.toPx(), 4.dp.toPx()),
+                        ),
+                    ),
+                )
+            }
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.add_model_slot),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (enabled) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.subtleForeground
+            },
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Top-bar progress meter
+// ---------------------------------------------------------------------------
+
+/**
+ * The selection meter: one dot per slot — filled up to the selection count —
+ * plus the running "2 of 5 selected" in mono.
+ *
+ * It makes the limit and the current count readable without scrolling
+ * (Part 08), and it is the one place the count is shown in words rather
+ * than only as chips.
+ */
+@Composable
+fun SelectionProgress(
+    selectedCount: Int,
+    maxSelected: Int,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            repeat(maxSelected) { index ->
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(
+                            color = if (index < selectedCount) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                        ),
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.selected_counter, selectedCount, maxSelected),
+            style = MonoSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// List
+// ---------------------------------------------------------------------------
+
+/** One provider's models, in catalog order. */
+private data class ProviderGroup(
+    val provider: String,
+    val models: List<CatalogModel>,
+)
+
+/**
+ * Groups the filtered catalog by provider, keeping the catalog's own order —
+ * the API returns models sorted by name, so providers already arrive in
+ * alphabetical blocks and the sections read as a table of contents.
+ */
+private fun groupByProvider(models: List<CatalogModel>): List<ProviderGroup> {
+    val grouped = LinkedHashMap<String, MutableList<CatalogModel>>()
+    models.forEach { model ->
+        grouped.getOrPut(model.provider) { mutableListOf() }.add(model)
+    }
+    return grouped.map { (provider, list) -> ProviderGroup(provider, list) }
+}
+
+/**
+ * The picker list: provider sections with sticky headers, and distinct
+ * loading / error / no-match / empty-catalog states (Part 04).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ModelPickerList(
+    status: SelectionStatus,
+    errorMessage: String,
+    catalog: List<CatalogModel>,
+    filtered: List<CatalogModel>,
+    selectedIds: Set<String>,
+    onToggle: (String) -> Unit,
+    onRetry: () -> Unit,
+    onOpenDetails: (String) -> Unit,
+    onQuery: String,
+    modifier: Modifier = Modifier,
+) {
+    when {
+        status == SelectionStatus.Loading -> PickerLoading(modifier)
+        status == SelectionStatus.Error -> PickerMessage(
+            icon = Icons.Outlined.Warning,
+            title = stringResource(R.string.catalog_error),
+            body = errorMessage,
+            modifier = modifier,
+            action = {
+                Text(
+                    text = stringResource(R.string.retry),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clickable(onClick = onRetry),
+                )
+            },
+        )
+        filtered.isEmpty() && catalog.isNotEmpty() -> PickerMessage(
+            icon = Icons.Outlined.SearchOff,
+            title = stringResource(R.string.no_match_title),
+            body = stringResource(R.string.no_models_match, onQuery),
+            modifier = modifier,
+        )
+        catalog.isEmpty() -> PickerMessage(
+            icon = Icons.Outlined.SearchOff,
+            title = stringResource(R.string.catalog_empty),
+            modifier = modifier,
+        )
+        else -> {
+            val groups = remember(filtered) { groupByProvider(filtered) }
+            LazyColumn(
+                modifier = modifier,
+                contentPadding = PaddingValues(bottom = 12.dp),
+            ) {
+                groups.forEach { group ->
+                    stickyHeader(key = "header-${group.provider}") {
+                        ProviderSectionHeader(
+                            provider = group.provider,
+                            count = group.models.size,
+                        )
+                    }
+                    items(group.models, key = { it.id }) { model ->
+                        ModelRow(
+                            model = model,
+                            selected = model.id in selectedIds,
+                            onToggle = { onToggle(model.id) },
+                            onOpenDetails = { onOpenDetails(model.id) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Sticky provider header: the brand name in mono, the model count on the
+ * right, and a hairline that separates the section from the next one.
+ *
+ * It paints the page canvas behind itself so rows scrolling underneath are
+ * masked instead of bleeding through the sticky header.
+ */
+@Composable
+private fun ProviderSectionHeader(
+    provider: String,
+    count: Int,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = Gutter, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = providerDisplayName(provider).uppercase(),
+                style = MonoSmall,
+                color = MaterialTheme.colorScheme.mutedForeground,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = count.toString(),
+                style = MonoSmall,
+                color = MaterialTheme.colorScheme.subtleForeground,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.subtleBorder)
+    }
+}
+
+/**
+ * One catalog row.
+ *
+ * The card is the control: tapping it toggles the model, and the row carries
+ * a checkbox role so TalkBack announces "checked" / "not checked" (Part 09).
+ * The trailing info button is a sibling action and never toggles the model.
+ *
+ * A selected row is marked four ways, so the state never depends on colour
+ * alone: a crimson accent rail, a filled check disc instead of an empty ring,
+ * a tinted card, and a heavier crimson border.
+ */
+@Composable
+private fun ModelRow(
+    model: CatalogModel,
+    selected: Boolean,
+    onToggle: () -> Unit,
+    onOpenDetails: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val containerColor = if (selected) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val borderColor = if (selected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.subtleBorder
+    }
+    val nameColor = if (selected) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val idColor = if (selected) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = Gutter - 4.dp, vertical = 3.dp)
+            .clip(RowShape)
+            .background(containerColor, RowShape)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = borderColor,
+                shape = RowShape,
+            )
+            .toggleable(
+                value = selected,
+                onValueChange = { onToggle() },
+                role = Role.Checkbox,
+            ),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Accent rail: the editorial marker for a selected row.
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(32.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            Color.Transparent
+                        },
+                    ),
+            )
+            Spacer(Modifier.width(12.dp))
+            SelectionDisc(selected = selected)
+            Spacer(Modifier.width(12.dp))
+            ProviderMark(provider = model.provider, size = 34.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = model.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = nameColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = model.fullName,
+                    style = MonoSmall,
+                    color = idColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onOpenDetails) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = stringResource(
+                        R.string.model_details_name,
+                        model.displayName,
+                    ),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The selection disc: a filled crimson disc with a check when the model is
+ * selected, an empty ring when it is not.
+ *
+ * Decorative — the row itself is the control, and the row's checkbox role
+ * carries the state to accessibility services.
+ */
+@Composable
+private fun SelectionDisc(
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val size = 22.dp
+    if (selected) {
+        Box(
+            modifier = modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .size(size)
+                .clip(CircleShape)
+                .border(
+                    width = 1.5.dp,
+                    color = MaterialTheme.colorScheme.outline,
+                    shape = CircleShape,
+                ),
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Notices and empty states
+// ---------------------------------------------------------------------------
+
+/**
+ * The blocked-pick notice ("5 models selected. Remove one to compare
+ * another."). Marked as a polite live region so its appearance is announced;
+ * repeated blocked attempts are re-announced from the screen through
+ * `announceForAccessibility` on each alerts bump (Part 04).
+ */
+@Composable
+fun LimitNotice(modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Warning,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = stringResource(
+                    R.string.model_limit_reached,
+                    CatalogContract.MAX_SELECTED,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+    }
+}
+
+/**
+ * A centred message for the list's non-list states: an icon in a muted disc,
+ * a title, an optional body, an optional action.
+ */
+@Composable
+private fun PickerMessage(
+    icon: ImageVector,
+    title: String,
+    modifier: Modifier = Modifier,
+    body: String? = null,
+    action: (@Composable () -> Unit)? = null,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.subtleSurface),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.subtleForeground,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        if (body != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (action != null) {
+            Spacer(Modifier.height(12.dp))
+            action()
+        }
+    }
+}
+
+/**
+ * Loading placeholder: skeleton rows that breathe while the catalog loads.
+ * No shimmer — a slow alpha pulse on flat surfaces, which stays legible in
+ * both themes and costs one animation.
+ */
+@Composable
+private fun PickerLoading(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "picker-loading")
+    val alpha by transition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "picker-loading-alpha",
+    )
+    Column(
+        modifier = modifier.padding(horizontal = Gutter - 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        repeat(7) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .clip(RowShape)
+                    .background(MaterialTheme.colorScheme.subtleSurface.copy(alpha = alpha)),
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Action bar
+// ---------------------------------------------------------------------------
+
+/**
+ * The bottom action bar: a hairline, then the solid Done button that reports
+ * the running count.
+ */
+@Composable
+fun PickerActionBar(
+    selectedCount: Int,
+    maxSelected: Int,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column {
+            HorizontalDivider(color = MaterialTheme.colorScheme.subtleBorder)
+            Box(
+                modifier = Modifier.padding(horizontal = Gutter, vertical = 12.dp),
+            ) {
+                CtaButton(
+                    onClick = onDone,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.done_count,
+                            selectedCount,
+                            maxSelected,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}

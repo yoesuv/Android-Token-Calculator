@@ -1,8 +1,7 @@
 package com.yoesuv.tokencalculator.ui.screens.addmodels
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -12,27 +11,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -46,9 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yoesuv.tokencalculator.R
@@ -62,18 +46,22 @@ import com.yoesuv.tokencalculator.domain.Fx
 import com.yoesuv.tokencalculator.domain.PriceOverrideMap
 import com.yoesuv.tokencalculator.domain.SelectionState
 import com.yoesuv.tokencalculator.domain.makeFx
-import com.yoesuv.tokencalculator.ui.SelectionStatus
 import com.yoesuv.tokencalculator.ui.ModelSelectionStore
-import com.yoesuv.tokencalculator.ui.components.CtaButton
+import com.yoesuv.tokencalculator.ui.SelectionStatus
 import com.yoesuv.tokencalculator.ui.components.ModelDetailsContent
-import com.yoesuv.tokencalculator.ui.components.ProviderMark
-import com.yoesuv.tokencalculator.ui.components.elevatedCardBorder
-import com.yoesuv.tokencalculator.ui.components.elevatedCardColors
-import com.yoesuv.tokencalculator.ui.components.sectionCardElevation
-import com.yoesuv.tokencalculator.ui.components.sectionShadow
-import com.yoesuv.tokencalculator.ui.components.solidFocusRing
 import com.yoesuv.tokencalculator.ui.components.ThemeTogglePill
 import com.yoesuv.tokencalculator.ui.screens.calculator.DEFAULT_CURRENCY
+
+/**
+ * Breathing room between the top app bar and the search field.
+ *
+ * The Scaffold's top inset only clears the app bar itself, so the search
+ * field sat flush against it and the whole header read as one crowded band.
+ * A fixed gap keeps the field visually separated from the bar on every
+ * layout (stacked, two-pane, tabletop) without disturbing the bar's own
+ * insets.
+ */
+private val SearchTopGap = 14.dp
 
 /**
  * Add models — the picker surface (Part 04 + Part 08). Reads the shared
@@ -81,6 +69,11 @@ import com.yoesuv.tokencalculator.ui.screens.calculator.DEFAULT_CURRENCY
  * selection, one limit notice. Store access mirrors the Vite
  * `useModelSelection()` hook destructuring; the search query is screen-local
  * (Vite keeps `query` in `ModelPickerSection` too).
+ *
+ * The screen composes the polished picker surfaces from
+ * [AddModelsPicker.kt]: a custom search field, the selection strip with its
+ * dashed free slots, the provider-grouped list with sticky headers, and the
+ * bottom action bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -124,6 +117,8 @@ fun AddModelsScreen(
             model.provider.lowercase().contains(query)
     }
     val selectedIds = selection.ids.toSet()
+    val selectedModels = selectionStore.selectedModels(selection)
+    val anyFree = catalog.any { it.id !in selectedIds }
 
     // Part 04: every blocked pick must be announced, even when the visible
     // notice is already up (Vite re-keys a hidden live region per attempt).
@@ -145,7 +140,13 @@ fun AddModelsScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.add_models)) },
+                title = {
+                    Text(
+                        text = stringResource(R.string.add_models),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
@@ -268,11 +269,12 @@ private fun AddModelsDetailsPane(
 }
 
 /**
- * Search field + the 5-slot selection strip (Part 04, Vite `ModelSlot`):
- * filled slots are removable chips in slot order; empty slots offer an add
- * action that selects the first unselected model (visible results first,
- * then the whole catalog), disabled while the catalog loads or when all
- * models are selected.
+ * The picker header: the custom search field plus the selection strip.
+ *
+ * The strip shows one chip per selected model and one dashed ghost slot per
+ * free slot, so the five-model ceiling is visible at all times (Part 08).
+ * The ghost slot selects the first available model — the visible results
+ * first, then the whole catalog.
  */
 @Composable
 private fun AddModelsHeader(
@@ -281,140 +283,27 @@ private fun AddModelsHeader(
     status: SelectionStatus,
     anyFree: Boolean,
     onQueryChanged: (String) -> Unit,
-    onChipClick: (String) -> Unit,
+    onRemove: (String) -> Unit,
     onAddFirstAvailable: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
-        OutlinedTextField(
-            value = state.searchQuery,
-            onValueChange = onQueryChanged,
-            modifier = Modifier
-                .fillMaxWidth()
-                .solidFocusRing(),
-            label = { Text(stringResource(R.string.search_models)) },
-            singleLine = true,
-            trailingIcon = {
-                if (state.searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChanged("") }) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.clear_search),
-                        )
-                    }
-                }
-            },
+        ModelSearchField(
+            query = state.searchQuery,
+            onQueryChange = onQueryChanged,
         )
-        Spacer(Modifier.height(8.dp))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
-        ) {
-            repeat(CatalogContract.MAX_SELECTED) { slot ->
-                val model = selectedModels.getOrNull(slot)
-                if (model != null) {
-                    FilterChip(
-                        selected = true,
-                        onClick = { onChipClick(model.id) },
-                        label = { Text(model.displayName) },
-                        trailingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = stringResource(R.string.remove_model_name, model.displayName),
-                                modifier = Modifier.height(16.dp).width(16.dp),
-                            )
-                        },
-                    )
-                } else {
-                    FilterChip(
-                        selected = false,
-                        enabled = status == SelectionStatus.Ready && anyFree,
-                        onClick = onAddFirstAvailable,
-                        label = { Text(stringResource(R.string.add_model_slot)) },
-                    )
-                }
-            }
-        }
+        Spacer(Modifier.height(14.dp))
+        SelectedModelsStrip(
+            selectedModels = selectedModels,
+            maxSelected = CatalogContract.MAX_SELECTED,
+            canAdd = status == SelectionStatus.Ready && anyFree,
+            onRemove = onRemove,
+            onAddFirstAvailable = onAddFirstAvailable,
+        )
     }
 }
 
-/**
- * One catalog row (Vite `ModelCard`): checkbox + names + info action. The
- * whole card also toggles like the web tile, while the info button is a
- * non-toggling sibling action.
- */
-@Composable
-private fun ModelRow(
-    model: CatalogModel,
-    selected: Boolean,
-    onToggle: () -> Unit,
-    onOpenDetails: () -> Unit,
-) {
-    ElevatedCard(
-        onClick = onToggle,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .sectionShadow(shape = RoundedCornerShape(20.dp))
-            .elevatedCardBorder(shape = RoundedCornerShape(20.dp)),
-        shape = RoundedCornerShape(20.dp),
-        colors = elevatedCardColors(),
-        elevation = sectionCardElevation(),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(
-                checked = selected,
-                onCheckedChange = { onToggle() },
-            )
-            ProviderMark(model.provider)
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(vertical = 8.dp, horizontal = 8.dp),
-            ) {
-                Text(model.displayName, style = MaterialTheme.typography.titleSmall)
-                Text(
-                    model.fullName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(
-                onClick = onOpenDetails,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Info,
-                    contentDescription = stringResource(R.string.model_details_name, model.displayName),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DoneButton(
-    selectedCount: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    CtaButton(
-        onClick = onClick,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-    ) {
-        Text(stringResource(R.string.done_count, selectedCount, CatalogContract.MAX_SELECTED))
-    }
-}
-
-// Stacked: search + chips pinned at the top, list scrolls, Done at the bottom.
+// Stacked: search + strip pinned at the top, list scrolls, Done at the bottom.
 @Composable
 private fun AddModelsStacked(
     state: AddModelsUiState,
@@ -423,7 +312,7 @@ private fun AddModelsStacked(
     filtered: List<CatalogModel>,
     status: SelectionStatus,
     errorMessage: String,
-    contentPadding: androidx.compose.foundation.layout.PaddingValues,
+    contentPadding: PaddingValues,
     onDone: () -> Unit,
     store: ModelSelectionStore,
     viewModel: AddModelsViewModel,
@@ -443,14 +332,14 @@ private fun AddModelsStacked(
             status = status,
             anyFree = catalog.any { it.id !in selection.ids.toSet() },
             onQueryChanged = viewModel::onSearchQueryChanged,
-            onChipClick = viewModel::onToggleSelect,
+            onRemove = viewModel::onToggleSelect,
             onAddFirstAvailable = {
                 store.addFirstAvailable(filtered.map { it.id }, catalog.map { it.id })
             },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    top = contentPadding.calculateTopPadding(),
+                    top = contentPadding.calculateTopPadding() + SearchTopGap,
                     start = 20.dp,
                     end = 20.dp,
                 ),
@@ -474,9 +363,10 @@ private fun AddModelsStacked(
             onQuery = state.searchQuery,
             modifier = Modifier.weight(1f),
         )
-        DoneButton(
+        PickerActionBar(
             selectedCount = selection.ids.size,
-            onClick = onDone,
+            maxSelected = CatalogContract.MAX_SELECTED,
+            onDone = onDone,
             modifier = Modifier.padding(bottom = contentPadding.calculateBottomPadding()),
         )
     }
@@ -492,7 +382,7 @@ private fun AddModelsTwoPane(
     status: SelectionStatus,
     errorMessage: String,
     windowInfo: AppWindowInfo,
-    contentPadding: androidx.compose.foundation.layout.PaddingValues,
+    contentPadding: PaddingValues,
     onDone: () -> Unit,
     store: ModelSelectionStore,
     viewModel: AddModelsViewModel,
@@ -512,22 +402,16 @@ private fun AddModelsTwoPane(
                 .weight(listWeight)
                 .fillMaxSize()
                 .padding(
-                    top = contentPadding.calculateTopPadding(),
+                    top = contentPadding.calculateTopPadding() + SearchTopGap,
                     bottom = contentPadding.calculateBottomPadding(),
                     start = 20.dp,
                 ),
         ) {
-            AddModelsHeader(
-                state = state,
-                selectedModels = emptyList(),
-                status = status,
-                anyFree = catalog.any { it.id !in selection.ids.toSet() },
-                onQueryChanged = viewModel::onSearchQueryChanged,
-                onChipClick = viewModel::onToggleSelect,
-                onAddFirstAvailable = {
-                    store.addFirstAvailable(filtered.map { it.id }, catalog.map { it.id })
-                },
+            ModelSearchField(
+                query = state.searchQuery,
+                onQueryChange = viewModel::onSearchQueryChanged,
             )
+            Spacer(Modifier.height(14.dp))
             ModelPickerList(
                 status = status,
                 errorMessage = errorMessage,
@@ -570,30 +454,27 @@ private fun AddModelsTwoPane(
             if (selection.alerts > 0) {
                 LimitNotice(modifier = Modifier.padding(top = 8.dp))
             }
-            selectedModels.forEach { model ->
-                FilterChip(
-                    selected = true,
-                    onClick = { viewModel.onToggleSelect(model.id) },
-                    label = { Text(model.displayName) },
-                    trailingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.remove_model_name, model.displayName),
-                            modifier = Modifier.height(16.dp).width(16.dp),
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                )
-            }
+            SelectedModelsPanel(
+                selectedModels = selectedModels,
+                maxSelected = CatalogContract.MAX_SELECTED,
+                canAdd = status == SelectionStatus.Ready &&
+                    catalog.any { it.id !in selection.ids.toSet() },
+                onRemove = viewModel::onToggleSelect,
+                onAddFirstAvailable = {
+                    store.addFirstAvailable(filtered.map { it.id }, catalog.map { it.id })
+                },
+            )
             Spacer(Modifier.weight(1f))
-            DoneButton(selectedCount = selection.ids.size, onClick = onDone)
+            PickerActionBar(
+                selectedCount = selection.ids.size,
+                maxSelected = CatalogContract.MAX_SELECTED,
+                onDone = onDone,
+            )
         }
     }
 }
 
-// Tabletop: list in the upper panel, Done + count in the lower panel (Part 08).
+// Tabletop: list in the upper panel, selection + Done in the lower panel (Part 08).
 @Composable
 private fun AddModelsTabletop(
     state: AddModelsUiState,
@@ -603,11 +484,12 @@ private fun AddModelsTabletop(
     status: SelectionStatus,
     errorMessage: String,
     windowInfo: AppWindowInfo,
-    contentPadding: androidx.compose.foundation.layout.PaddingValues,
+    contentPadding: PaddingValues,
     onDone: () -> Unit,
     store: ModelSelectionStore,
     viewModel: AddModelsViewModel,
 ) {
+    val selectedModels = store.selectedModels(selection)
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -616,15 +498,19 @@ private fun AddModelsTabletop(
         ) {
             AddModelsHeader(
                 state = state,
-                selectedModels = emptyList(),
+                selectedModels = selectedModels,
                 status = status,
                 anyFree = catalog.any { it.id !in selection.ids.toSet() },
                 onQueryChanged = viewModel::onSearchQueryChanged,
-                onChipClick = viewModel::onToggleSelect,
+                onRemove = viewModel::onToggleSelect,
                 onAddFirstAvailable = {
                     store.addFirstAvailable(filtered.map { it.id }, catalog.map { it.id })
                 },
-                modifier = Modifier.padding(top = contentPadding.calculateTopPadding(), start = 20.dp, end = 20.dp),
+                modifier = Modifier.padding(
+                    top = contentPadding.calculateTopPadding() + SearchTopGap,
+                    start = 20.dp,
+                    end = 20.dp,
+                ),
             )
             if (selection.alerts > 0) {
                 LimitNotice(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
@@ -639,137 +525,38 @@ private fun AddModelsTabletop(
                 onRetry = store::retry,
                 onOpenDetails = viewModel::onOpenDetails,
                 onQuery = state.searchQuery,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
             )
         }
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
+                .weight(1f)
+                .padding(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 12.dp,
+                    bottom = contentPadding.calculateBottomPadding(),
+                ),
         ) {
-            Text(
-                stringResource(R.string.done_count, selection.ids.size, CatalogContract.MAX_SELECTED),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f).padding(start = 20.dp),
+            SelectedModelsPanel(
+                selectedModels = selectedModels,
+                maxSelected = CatalogContract.MAX_SELECTED,
+                canAdd = status == SelectionStatus.Ready &&
+                    catalog.any { it.id !in selection.ids.toSet() },
+                onRemove = viewModel::onToggleSelect,
+                onAddFirstAvailable = {
+                    store.addFirstAvailable(filtered.map { it.id }, catalog.map { it.id })
+                },
             )
-            DoneButton(selectedCount = selection.ids.size, onClick = onDone)
-        }
-    }
-}
-
-/**
- * The picker list itself (Vite grid `role="list"`): distinct loading /
- * error / no-match / empty-catalog states (Part 04).
- */
-@Composable
-private fun ModelPickerList(
-    status: SelectionStatus,
-    errorMessage: String,
-    catalog: List<CatalogModel>,
-    filtered: List<CatalogModel>,
-    selectedIds: Set<String>,
-    onToggle: (String) -> Unit,
-    onRetry: () -> Unit,
-    onOpenDetails: (String) -> Unit,
-    onQuery: String,
-    modifier: Modifier = Modifier,
-) {
-    when {
-        status == SelectionStatus.Loading -> {
-            Column(
-                modifier = modifier.padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                repeat(8) {
-                    PlaceholderRow()
-                }
-            }
-        }
-        status == SelectionStatus.Error -> {
-            Column(
-                modifier = modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-            ) {
-                Text(
-                    errorMessage,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
-            }
-        }
-        filtered.isEmpty() && catalog.isNotEmpty() -> {
-            Text(
-                stringResource(R.string.no_models_match, onQuery),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            Spacer(Modifier.weight(1f))
+            PickerActionBar(
+                selectedCount = selection.ids.size,
+                maxSelected = CatalogContract.MAX_SELECTED,
+                onDone = onDone,
             )
         }
-        catalog.isEmpty() -> {
-            Text(
-                stringResource(R.string.catalog_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-            )
-        }
-        else -> {
-            LazyColumn(
-                modifier = modifier,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                items(filtered, key = { it.id }) { model ->
-                    ModelRow(
-                        model = model,
-                        selected = model.id in selectedIds,
-                        onToggle = { onToggle(model.id) },
-                        onOpenDetails = { onOpenDetails(model.id) },
-                    )
-                }
-            }
-        }
     }
-}
-
-/** Shimmer-less loading placeholder row (Part 04: loading placeholders). */
-@Composable
-private fun PlaceholderRow() {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Spacer(Modifier.width(40.dp))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    "···",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-/**
- * Accessible limit notice — "%d models selected. Remove one to compare
- * another." (Vite LIMIT_NOTICE). Marked as a polite live region so its
- * appearance is announced; repeated blocked attempts are re-announced via
- * `announceForAccessibility` on each alerts bump.
- */
-@Composable
-private fun LimitNotice(modifier: Modifier = Modifier) {
-    Text(
-        stringResource(R.string.model_limit_reached, CatalogContract.MAX_SELECTED),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.error,
-        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    )
 }
