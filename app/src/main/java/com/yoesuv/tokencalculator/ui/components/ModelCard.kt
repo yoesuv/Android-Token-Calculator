@@ -1,16 +1,19 @@
 package com.yoesuv.tokencalculator.ui.components
 
 import android.content.res.Configuration
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ElevatedCard
@@ -22,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.yoesuv.tokencalculator.R
@@ -35,28 +39,62 @@ import com.yoesuv.tokencalculator.domain.UsageMix
 import com.yoesuv.tokencalculator.domain.formatPriceInfo
 import com.yoesuv.tokencalculator.domain.makeFx
 import com.yoesuv.tokencalculator.ui.theme.TokenCalculatorTheme
-import com.yoesuv.tokencalculator.ui.theme.coverageBorder
-import com.yoesuv.tokencalculator.ui.theme.coverageSurface
-import com.yoesuv.tokencalculator.ui.theme.onCoverageSurface
 
 /**
- * Per-composition card environment: FX table + USD balance + committed mix.
- * Shared by every [ModelCard] slot so the FX conversion and the usage blend
- * are computed once per composition rather than per card.
+ * Per-composition card environment: FX table + USD balance + committed mix,
+ * plus the cross-model comparison ([coverageShares], keyed by model id).
  */
 data class ModelCardEnv(
     val fx: Fx,
     val balanceUsd: Double,
     val usageMix: UsageMix,
+    val coverageShares: Map<String, CoverageShare> = emptyMap(),
 )
 
 /**
- * One selected model in the calculator's comparison list (Vite comparison
- * slot): provider chip + names, a remove action, the estimated coverage for
- * the active mix, and the input/output prices in the active currency.
+ * Where one model's coverage sits inside the selected comparison set.
+ * [fraction] (0..1) drives the coverage bar.
+ */
+data class CoverageShare(val fraction: Float) {
+    companion object {
+        val None = CoverageShare(fraction = 0f)
+    }
+}
+
+/**
+ * Compares estimated coverage across the selected models (Option A "compare" list).
  *
- * Extracted from `CalculatorScreen` so the stacked, two-pane, and tabletop
- * layouts all share one definition, and so it can be previewed in isolation.
+ * - [CoverageResult.Unlimited] is the largest possible value: full bar.
+ * - Paid bars scale against the largest finite token count in the set.
+ * - [CoverageResult.Unavailable] gets no share, so it is never ranked or drawn as 0.
+ */
+fun comparisonShares(
+    models: List<CatalogModel>,
+    balanceUsd: Double,
+    mix: UsageMix,
+): Map<String, CoverageShare> {
+    val results = models.associate { it.id to Pricing.coverageFor(balanceUsd, it, mix) }
+    val finiteMax = results.values
+        .filterIsInstance<CoverageResult.Paid>()
+        .maxOfOrNull { it.tokens }
+        ?.toDouble()
+        ?: 0.0
+    return results.mapValues { (_, result) ->
+        val fraction = when (result) {
+            CoverageResult.Unlimited -> 1f
+            is CoverageResult.Paid ->
+                if (finiteMax > 0.0) (result.tokens.toDouble() / finiteMax).toFloat().coerceIn(0f, 1f) else 0f
+            CoverageResult.Unavailable -> 0f
+        }
+        CoverageShare(fraction = fraction)
+    }
+}
+
+/**
+ * One selected model in the comparison list: provider + name, the estimated
+ * coverage with a bar relative to the other models, the "Best" badge, and the
+ * input/output prices in the active currency. Layout-agnostic: the caller
+ * supplies width (list row or grid cell) via [modifier].
  *
  * @param onOpenDetails tapping the card body opens the model details sheet.
  * @param onRemove the trailing ✕ button; it consumes its own click and never
@@ -72,35 +110,41 @@ fun ModelCard(
 ) {
     // Accessible per-model label per Part 06 ("such as Remove Model A").
     val removeLabel = stringResource(R.string.remove_model_name, model.displayName)
+    val share = env.coverageShares[model.id] ?: CoverageShare.None
+    val coverage = Pricing.coverageFor(env.balanceUsd, model, env.usageMix)
+    val shape = RoundedCornerShape(16.dp)
     ElevatedCard(
         onClick = onOpenDetails,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .sectionShadow()
-            .elevatedCardBorder(shape = RoundedCornerShape(20.dp)),
-        shape = RoundedCornerShape(20.dp),
+            .sectionShadow(shape)
+            .elevatedCardBorder(shape = shape),
+        shape = shape,
         colors = elevatedCardColors(),
         elevation = sectionCardElevation(),
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ProviderMark(provider = model.provider)
+                ProviderMark(provider = model.provider, size = 36.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         model.displayName,
                         style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         model.provider,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(
-                    onClick = onRemove,
-                ) {
+                // The 48dp touch target is pulled 12dp into the card margin so the
+                // 24dp glyph sits on the same 16dp inset as the content below it.
+                IconButton(onClick = onRemove, modifier = Modifier.offset(x = 12.dp)) {
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = removeLabel,
@@ -108,50 +152,56 @@ fun ModelCard(
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
-            CoverageBlock(
-                label = stringResource(R.string.estimated_coverage),
-                coverage = Pricing.coverageFor(env.balanceUsd, model, env.usageMix),
+            Spacer(Modifier.height(14.dp))
+            Text(
+                stringResource(R.string.estimated_coverage),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            CoverageValue(coverage)
+            if (coverage !is CoverageResult.Unavailable) {
+                Spacer(Modifier.height(8.dp))
+                CoverageBar(fraction = share.fraction)
+            }
             Spacer(Modifier.height(12.dp))
-            PriceRowCompact(R.string.input_price, formatPriceInfo(model, PriceKind.INPUT, env.fx))
-            PriceRowCompact(R.string.output_price, formatPriceInfo(model, PriceKind.OUTPUT, env.fx))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                PriceColumn(
+                    labelRes = R.string.input_price,
+                    price = formatPriceInfo(model, PriceKind.INPUT, env.fx),
+                    modifier = Modifier.weight(1f),
+                )
+                PriceColumn(
+                    labelRes = R.string.output_price,
+                    price = formatPriceInfo(model, PriceKind.OUTPUT, env.fx),
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }
 
 /**
- * Coverage line: "Estimated coverage" caption + the estimate. Paid coverage
- * is tiered tokens (value + unit split across two nodes); Unlimited and
- * Unavailable render their own words (never a zero sentinel — Part 02).
+ * Single rounded track filled in place, same colours as the usage composition
+ * sheet's MixBar. Kept slim (6dp, 3dp radius) so it reads as a comparison
+ * gauge under the price, not a second headline.
  */
 @Composable
-private fun CoverageBlock(
-    label: String,
-    coverage: CoverageResult,
-) {
-    Column(
-        modifier = Modifier
+private fun CoverageBar(fraction: Float, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
             .fillMaxWidth()
-            .background(
-                // Explicit token instead of M3's `primaryContainer`, whose
-                // baseline dark value (#4F378B indigo) is not part of this
-                // palette and rendered as a saturated slab under the cards.
-                color = MaterialTheme.colorScheme.coverageSurface,
-                shape = RoundedCornerShape(12.dp),
-            )
-            .insetBorder(
-                color = MaterialTheme.colorScheme.coverageBorder,
-                shape = RoundedCornerShape(12.dp),
-            )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .height(6.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onCoverageSurface,
-        )
-        CoverageValue(coverage)
+        if (fraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
     }
 }
 
@@ -191,15 +241,11 @@ private fun CoverageValue(coverage: CoverageResult) {
 }
 
 @Composable
-private fun PriceRowCompact(labelRes: Int, price: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+private fun PriceColumn(labelRes: Int, price: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
         Text(
             stringResource(labelRes),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(

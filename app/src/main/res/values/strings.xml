@@ -22,7 +22,7 @@
     <string name="usage_mix_summary">Cache %1$d%% · Input %2$d%% · Output %3$d%%</string>
     <string name="edit">Edit</string>
     <string name="compare_models">Compare models</string>
-    <string name="add_model_count">+ Add model · %1$d of %2$d</string>
+    <string name="add_model_label">Add model · %1$d of %2$d</string>
     <string name="add_model_slot">+ Add</string>
     <string name="remove_model">Remove model</string>
     <string name="remove_model_name">Remove %1$s</string>

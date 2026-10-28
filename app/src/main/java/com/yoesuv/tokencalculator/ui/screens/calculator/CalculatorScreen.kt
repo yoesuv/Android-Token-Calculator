@@ -1,31 +1,39 @@
 package com.yoesuv.tokencalculator.ui.screens.calculator
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items as listItems
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -45,14 +53,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -67,9 +79,8 @@ import com.yoesuv.tokencalculator.adaptive.HeightSizeClass
 import com.yoesuv.tokencalculator.adaptive.WidthSizeClass
 import com.yoesuv.tokencalculator.data.CurrencyPreferenceStore
 import com.yoesuv.tokencalculator.data.ExchangeRateStore
-import com.yoesuv.tokencalculator.domain.CatalogModel
-import com.yoesuv.tokencalculator.domain.SelectionState
 import com.yoesuv.tokencalculator.domain.CatalogContract
+import com.yoesuv.tokencalculator.domain.CatalogModel
 import com.yoesuv.tokencalculator.domain.UsageMix
 import com.yoesuv.tokencalculator.domain.currencyConfig
 import com.yoesuv.tokencalculator.domain.makeFx
@@ -78,15 +89,20 @@ import com.yoesuv.tokencalculator.ui.ModelSelectionStore
 import com.yoesuv.tokencalculator.ui.SelectionStatus
 import com.yoesuv.tokencalculator.ui.components.AboutSheet
 import com.yoesuv.tokencalculator.ui.components.AdaptiveCalculatorTopBar
-import com.yoesuv.tokencalculator.ui.components.CtaButton
 import com.yoesuv.tokencalculator.ui.components.ModelCard
 import com.yoesuv.tokencalculator.ui.components.ModelCardEnv
+import com.yoesuv.tokencalculator.ui.components.comparisonShares
 import com.yoesuv.tokencalculator.ui.components.elevatedCardBorder
 import com.yoesuv.tokencalculator.ui.components.elevatedCardColors
 import com.yoesuv.tokencalculator.ui.components.sectionCardElevation
 import com.yoesuv.tokencalculator.ui.components.sectionShadow
 import com.yoesuv.tokencalculator.ui.components.solidFocusRing
 import com.yoesuv.tokencalculator.ui.components.ModelDetailsContent
+import com.yoesuv.tokencalculator.ui.theme.ctaBackground
+import com.yoesuv.tokencalculator.ui.theme.ctaForeground
+import com.yoesuv.tokencalculator.ui.theme.coolFg
+import com.yoesuv.tokencalculator.ui.theme.subtleForeground
+import com.yoesuv.tokencalculator.ui.theme.subtleSurface
 import kotlinx.coroutines.flow.first
 
 /**
@@ -145,6 +161,18 @@ fun CalculatorScreen(
         }
     }
 
+    val selectedModels = selectionStore.selectedModels(selection)
+    val slotFx = makeFx(state.currency, catalogRates)
+    val balanceUsd = state.balanceNumber / ratePerUSD(slotFx)
+    // Comparison shares are computed once per composition: each card's bar
+    // length and "Best" badge depend on every other selected model.
+    val cardEnv = ModelCardEnv(
+        fx = slotFx,
+        balanceUsd = balanceUsd,
+        usageMix = state.usageMix,
+        coverageShares = comparisonShares(selectedModels, balanceUsd, state.usageMix),
+    )
+
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
@@ -158,18 +186,14 @@ fun CalculatorScreen(
                 onOpenAbout = viewModel::onOpenAbout,
             )
         },
+        // Extended FAB only in the single-column layout. Two-pane and tabletop
+        // keep Add model inside their controls panel, so nothing floats over a list.
+        floatingActionButton = {
+            if (windowInfo.mode == AppLayoutMode.Stacked) {
+                AddModelFab(selectedCount = selectedModels.size, onClick = onOpenAddModels)
+            }
+        },
     ) { insets ->
-        // Part 04: cards render from the shared store. The slot list is the
-        // selection-order models; coverage converts the display balance to
-        // USD once per composition (Vite `coverageTokens`' balance/rate).
-        val selectedModels = selectionStore.selectedModels(selection)
-        val slotFx = makeFx(state.currency, catalogRates)
-        val balanceUsd = state.balanceNumber / ratePerUSD(slotFx)
-        val cardEnv = ModelCardEnv(
-            fx = slotFx,
-            balanceUsd = balanceUsd,
-            usageMix = state.usageMix,
-        )
         when (windowInfo.mode) {
             AppLayoutMode.TwoPane -> CalculatorTwoPane(
                 state = state,
@@ -201,7 +225,6 @@ fun CalculatorScreen(
                 catalogError = catalogError,
                 contentPadding = insets,
                 viewModel = viewModel,
-                onOpenAddModels = onOpenAddModels,
             )
         }
     }
@@ -281,8 +304,24 @@ fun CalculatorScreen(
 }
 
 // ---------------------------------------------------------------------------
-// Stacked (portrait / folded / compact)
+// Responsive layouts (Option A "Dashboard Hero", Part 06)
+//
+// One set of pieces, three arrangements:
+//  - Stacked  (phone portrait / folded cover): hero, compare list, extended FAB.
+//  - TwoPane  (landscape / unfolded Medium+Expanded): hero + Add in the left
+//             pane, comparison grid on the right with adaptive columns.
+//  - Tabletop (half-opened horizontal hinge): comparison list above the hinge,
+//             hero + Add below it (the lower panel scrolls on short screens).
 // ---------------------------------------------------------------------------
+
+/** Readable max width of the single column on wide windows that are not two-pane. */
+private val SingleColumnMaxWidth = 640.dp
+
+/** Bottom clearance so the last row is not hidden behind the extended FAB. */
+private val FabClearance = 96.dp
+
+/** Min width of one comparison card in the two-pane grid; more columns appear as the pane widens. */
+private val ComparisonCardMinWidth = 260.dp
 
 @Composable
 private fun CalculatorStacked(
@@ -293,52 +332,45 @@ private fun CalculatorStacked(
     catalogError: String,
     contentPadding: PaddingValues,
     viewModel: CalculatorViewModel,
-    onOpenAddModels: () -> Unit,
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        item { Spacer(Modifier.height(8.dp)) }
-        item {
-            BalanceCard(
-                state = state,
-                onBalanceChange = viewModel::onBalanceTextChanged,
-                onBalanceFocusChanged = viewModel::onBalanceFocusChanged,
-            )
-        }
-        item {
-            UsageMixCard(
-                mix = state.usageMix,
-                onEdit = viewModel::onOpenUsageSheet,
-            )
-        }
-        item { CatalogStatus(catalogStatus, catalogError, onRetry = viewModel::onRetry) }
-        if (selectedModels.isEmpty() && catalogStatus != SelectionStatus.Loading) {
-            item { EmptySelection() }
-        }
-        listItems(selectedModels, key = { it.id }) { model ->
-            ModelCard(
-                model = model,
-                env = cardEnv,
-                onOpenDetails = { viewModel.onOpenModelDetails(model.id) },
-                onRemove = { viewModel.onRemoveModel(model.id) },
-            )
-        }
-        item {
-            AddModelButton(
-                selectedCount = selectedModels.size,
-                onClick = onOpenAddModels,
-            )
-            Spacer(Modifier.height(contentPadding.calculateBottomPadding()))
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = SingleColumnMaxWidth),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = contentPadding.calculateTopPadding() + 8.dp,
+                bottom = contentPadding.calculateBottomPadding(),
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                BalanceHeroCard(
+                    state = state,
+                    onBalanceChange = viewModel::onBalanceTextChanged,
+                    onBalanceFocusChanged = viewModel::onBalanceFocusChanged,
+                    onEditMix = viewModel::onOpenUsageSheet,
+                )
+            }
+            item { CompareHeader(selectedCount = selectedModels.size) }
+            item { CatalogStatus(catalogStatus, catalogError, onRetry = viewModel::onRetry) }
+            if (selectedModels.isEmpty() && catalogStatus != SelectionStatus.Loading) {
+                item { EmptySelection() }
+            }
+            listItems(selectedModels, key = { it.id }) { model ->
+                ModelCard(
+                    model = model,
+                    env = cardEnv,
+                    onOpenDetails = { viewModel.onOpenModelDetails(model.id) },
+                    onRemove = { viewModel.onRemoveModel(model.id) },
+                )
+            }
+            item { Spacer(Modifier.height(FabClearance)) }
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// Two-pane (unfolded medium / expanded width)
-// ---------------------------------------------------------------------------
 
 @Composable
 private fun CalculatorTwoPane(
@@ -357,60 +389,60 @@ private fun CalculatorTwoPane(
             modifier = Modifier
                 .width(windowInfo.plan.splitDp.dp)
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(
-                    top = contentPadding.calculateTopPadding(),
-                    bottom = contentPadding.calculateBottomPadding(),
-                )
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = contentPadding.calculateTopPadding() + 8.dp,
+                    bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            BalanceCard(state = state, onBalanceChange = viewModel::onBalanceTextChanged, onBalanceFocusChanged = viewModel::onBalanceFocusChanged)
-            UsageMixCard(mix = state.usageMix, onEdit = viewModel::onOpenUsageSheet)
+            BalanceHeroCard(
+                state = state,
+                onBalanceChange = viewModel::onBalanceTextChanged,
+                onBalanceFocusChanged = viewModel::onBalanceFocusChanged,
+                onEditMix = viewModel::onOpenUsageSheet,
+            )
             AddModelButton(
                 selectedCount = selectedModels.size,
                 onClick = onOpenAddModels,
             )
-            Spacer(Modifier.weight(1f))
         }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Adaptive(minSize = ComparisonCardMinWidth),
             modifier = Modifier
                 .weight(1f)
-                .fillMaxSize()
-                .padding(
-                    top = contentPadding.calculateTopPadding(),
-                    bottom = contentPadding.calculateBottomPadding(),
-                ),
-            contentPadding = PaddingValues(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 8.dp,
+                end = 20.dp,
+                top = contentPadding.calculateTopPadding() + 8.dp,
+                bottom = contentPadding.calculateBottomPadding() + 20.dp,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (selectedModels.isEmpty()) {
-                item {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) { EmptySelection() }
-                }
-            } else {
-                items(selectedModels, key = { it.id }) { model ->
-                    ModelCard(
-                        model = model,
-                        env = cardEnv,
-                        onOpenDetails = { viewModel.onOpenModelDetails(model.id) },
-                        onRemove = { viewModel.onRemoveModel(model.id) },
-                    )
-                }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                CompareHeader(selectedCount = selectedModels.size)
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                CatalogStatus(catalogStatus, catalogError, onRetry = viewModel::onRetry)
+            }
+            if (selectedModels.isEmpty() && catalogStatus != SelectionStatus.Loading) {
+                item(span = { GridItemSpan(maxLineSpan) }) { EmptySelection() }
+            }
+            items(selectedModels, key = { it.id }) { model ->
+                ModelCard(
+                    model = model,
+                    env = cardEnv,
+                    onOpenDetails = { viewModel.onOpenModelDetails(model.id) },
+                    onRemove = { viewModel.onRemoveModel(model.id) },
+                )
             }
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// Tabletop (foldable, horizontal hinge half-opened):
-// comparison cards in the upper panel, controls in the lower panel,
-// nothing focusable across the hinge.
-// ---------------------------------------------------------------------------
 
 @Composable
 private fun CalculatorTabletop(
@@ -425,42 +457,53 @@ private fun CalculatorTabletop(
     onOpenAddModels: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        Box(
+        // Upper panel (above the hinge): comparison only, nothing focusable across the hinge.
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(windowInfo.plan.tableSplitDp.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = contentPadding.calculateTopPadding() + 8.dp,
+                bottom = 8.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (catalogStatus == SelectionStatus.Loading) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = contentPadding,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listItems(selectedModels, key = { it.id }) { model ->
-                        ModelCard(
-                            model = model,
-                            env = cardEnv,
-                            onOpenDetails = { viewModel.onOpenModelDetails(model.id) },
-                            onRemove = { viewModel.onRemoveModel(model.id) },
-                        )
-                    }
-                }
+            item { CompareHeader(selectedCount = selectedModels.size) }
+            item { CatalogStatus(catalogStatus, catalogError, onRetry = viewModel::onRetry) }
+            if (selectedModels.isEmpty() && catalogStatus != SelectionStatus.Loading) {
+                item { EmptySelection() }
+            }
+            listItems(selectedModels, key = { it.id }) { model ->
+                ModelCard(
+                    model = model,
+                    env = cardEnv,
+                    onOpenDetails = { viewModel.onOpenModelDetails(model.id) },
+                    onRemove = { viewModel.onRemoveModel(model.id) },
+                )
             }
         }
+        // Lower panel (below the hinge): controls. Scrolls so short panels stay usable.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 12.dp,
+                    bottom = contentPadding.calculateBottomPadding() + 12.dp,
+                ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            BalanceCard(state = state, onBalanceChange = viewModel::onBalanceTextChanged, onBalanceFocusChanged = viewModel::onBalanceFocusChanged)
-            UsageMixCard(mix = state.usageMix, onEdit = viewModel::onOpenUsageSheet)
-            Spacer(Modifier.weight(1f))
+            BalanceHeroCard(
+                state = state,
+                onBalanceChange = viewModel::onBalanceTextChanged,
+                onBalanceFocusChanged = viewModel::onBalanceFocusChanged,
+                onEditMix = viewModel::onOpenUsageSheet,
+            )
             AddModelButton(
                 selectedCount = selectedModels.size,
                 onClick = onOpenAddModels,
@@ -472,30 +515,33 @@ private fun CalculatorTabletop(
 // ---------------------------------------------------------------------------
 // Shared pieces
 // ---------------------------------------------------------------------------
+
 /**
- * Balance section (Vite `ModelBalanceSection`): the currency symbol renders
- * as a separate visual prefix; the field itself carries only the digits —
- * raw while focused (cursor behaves), locale-grouped when not. The keyboard
- * matches the currency's fraction digits (IDR digits only, USD decimal).
+ * Hero (Option A): balance is the largest type on screen, usage mix is a
+ * segmented bar with a legend instead of a sentence. The balance keeps the
+ * Vite behaviour: currency symbol as a prefix, digits-only field, keyboard
+ * matching the currency's fraction digits.
  */
 @Composable
-private fun BalanceCard(
+private fun BalanceHeroCard(
     state: CalculatorUiState,
     onBalanceChange: (String) -> Unit,
     onBalanceFocusChanged: (Boolean) -> Unit,
+    onEditMix: () -> Unit,
 ) {
     val config = currencyConfig(state.currency)
+    val heroStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold)
+    val shape = RoundedCornerShape(20.dp)
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .sectionShadow()
-            .elevatedCardBorder(shape = RoundedCornerShape(16.dp)),
-        shape = RoundedCornerShape(16.dp),
+            .sectionShadow(shape)
+            .elevatedCardBorder(shape = shape),
+        shape = shape,
         colors = elevatedCardColors(),
         elevation = sectionCardElevation(),
     ) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(20.dp)) {
             OutlinedTextField(
                 value = state.balanceInputText,
                 onValueChange = onBalanceChange,
@@ -504,7 +550,8 @@ private fun BalanceCard(
                     .solidFocusRing()
                     .onFocusChanged { onBalanceFocusChanged(it.isFocused) },
                 label = { Text(stringResource(R.string.balance_label)) },
-                prefix = { Text("${state.balanceSymbol} ") },
+                prefix = { Text("${state.balanceSymbol} ", style = heroStyle) },
+                textStyle = heroStyle,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = if (config.isDecimalKeyboard) KeyboardType.Decimal else KeyboardType.Number,
                 ),
@@ -527,49 +574,93 @@ private fun BalanceCard(
                         .semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.usage_mix_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onEditMix) { Text(stringResource(R.string.edit)) }
+            }
+            UsageMixBar(mix = state.usageMix, modifier = Modifier.padding(top = 4.dp))
+            UsageLegend(mix = state.usageMix, modifier = Modifier.padding(top = 10.dp))
+        }
+    }
+}
+
+/** Segmented usage bar. Decorative: the legend below carries the numbers. */
+@Composable
+private fun UsageMixBar(mix: UsageMix, modifier: Modifier = Modifier) {
+    if (!mix.isValid) return
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(10.dp)
+            .clip(RoundedCornerShape(5.dp))
+            .clearAndSetSemantics {},
+    ) {
+        // Same cache/input/output colour mapping as the usage composition sheet.
+        listOf(
+            mix.cachePercent to scheme.primary,
+            mix.inputPercent to scheme.secondary,
+            mix.outputPercent to scheme.coolFg,
+        ).forEach { (percent, color) ->
+            if (percent > 0) {
+                Box(Modifier.weight(percent.toFloat()).fillMaxHeight().background(color))
+            }
         }
     }
 }
 
 @Composable
-private fun UsageMixCard(mix: UsageMix, onEdit: () -> Unit) {
-    ElevatedCard(
+private fun UsageLegend(mix: UsageMix, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        UsageLegendItem(scheme.primary, stringResource(R.string.usage_cache_read), mix.cachePercent)
+        UsageLegendItem(scheme.secondary, stringResource(R.string.usage_input), mix.inputPercent)
+        UsageLegendItem(scheme.coolFg, stringResource(R.string.usage_output), mix.outputPercent)
+    }
+}
+
+@Composable
+private fun UsageLegendItem(color: Color, label: String, percent: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).background(color, CircleShape))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "$label ${stringResource(R.string.usage_percent, percent)}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun CompareHeader(selectedCount: Int) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .sectionShadow()
-            .elevatedCardBorder(shape = RoundedCornerShape(16.dp)),
-        shape = RoundedCornerShape(16.dp),
-        colors = elevatedCardColors(),
-        elevation = sectionCardElevation(),
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        Text(
+            stringResource(R.string.compare_models),
+            style = MaterialTheme.typography.titleMedium,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    stringResource(R.string.usage_mix_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    stringResource(
-                        R.string.usage_mix_summary,
-                        mix.cachePercent,
-                        mix.inputPercent,
-                        mix.outputPercent,
-                    ),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-            TextButton(onClick = onEdit) { Text(stringResource(R.string.edit)) }
-        }
+                .weight(1f)
+                .semantics { heading() },
+        )
+        Text(
+            stringResource(R.string.selected_counter, selectedCount, CatalogContract.MAX_SELECTED),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -581,7 +672,7 @@ private fun CatalogStatus(
 ) {
     if (status == SelectionStatus.Loading) {
         Row(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+            modifier = Modifier.padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CircularProgressIndicator(Modifier.height(20.dp).width(20.dp), strokeWidth = 2.dp)
@@ -592,7 +683,7 @@ private fun CatalogStatus(
             )
         }
     } else if (status == SelectionStatus.Error) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+        Column(Modifier.padding(vertical = 8.dp)) {
             Text(
                 errorMessage,
                 style = MaterialTheme.typography.bodyMedium,
@@ -609,47 +700,43 @@ private fun CatalogStatus(
 private fun EmptySelection() {
     Text(
         stringResource(R.string.no_models_selected),
-        modifier = Modifier.padding(20.dp),
+        modifier = Modifier.padding(vertical = 12.dp),
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
-/** Card price row: "Input: Rp 30.000 / 1M" (Part 06 spec sample). */
+/** Stacked layout: extended FAB, always reachable, hidden content-wise by [FabClearance]. */
 @Composable
-private fun PriceRow(labelRes: Int, price: String) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(vertical = 2.dp),
+private fun AddModelFab(selectedCount: Int, onClick: () -> Unit) {
+    val atLimit = selectedCount >= CatalogContract.MAX_SELECTED
+    val scheme = MaterialTheme.colorScheme
+    ExtendedFloatingActionButton(
+        onClick = { if (!atLimit) onClick() },
+        modifier = Modifier.semantics { if (atLimit) disabled() },
+        containerColor = if (atLimit) scheme.subtleSurface else scheme.ctaBackground,
+        contentColor = if (atLimit) scheme.subtleForeground else scheme.ctaForeground,
     ) {
-        Icon(
-            imageVector = Icons.Filled.Info,
-            // Decorative: the adjacent text carries the label (Part 09 — no
-            // duplicate announcement for TalkBack).
-            contentDescription = null,
-            modifier = Modifier.height(14.dp).width(14.dp),
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            stringResource(R.string.price_per_1m, stringResource(labelRes) + ": " + price),
-            style = MaterialTheme.typography.bodySmall,
-        )
+        Icon(imageVector = Icons.Filled.Add, contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.add_model_label, selectedCount, CatalogContract.MAX_SELECTED))
     }
 }
 
+/** Two-pane and tabletop: inline Add model in the controls panel. */
 @Composable
 private fun AddModelButton(selectedCount: Int, onClick: () -> Unit) {
     val atLimit = selectedCount >= CatalogContract.MAX_SELECTED
-    Column(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
+    Column {
         OutlinedButton(
             onClick = onClick,
             enabled = !atLimit,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
         ) {
-            Text(stringResource(R.string.add_model_count, selectedCount, CatalogContract.MAX_SELECTED))
+            Icon(imageVector = Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.add_model_label, selectedCount, CatalogContract.MAX_SELECTED))
         }
         if (atLimit) {
             Text(
@@ -659,7 +746,7 @@ private fun AddModelButton(selectedCount: Int, onClick: () -> Unit) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
