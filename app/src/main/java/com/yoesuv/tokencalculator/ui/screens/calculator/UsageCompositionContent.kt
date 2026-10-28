@@ -1,17 +1,26 @@
 package com.yoesuv.tokencalculator.ui.screens.calculator
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -22,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -39,6 +50,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yoesuv.tokencalculator.R
 import com.yoesuv.tokencalculator.domain.UsageMix
@@ -49,15 +62,31 @@ import com.yoesuv.tokencalculator.ui.components.sectionCardElevation
 import com.yoesuv.tokencalculator.ui.components.sectionShadow
 import com.yoesuv.tokencalculator.ui.theme.MonoLabel
 import com.yoesuv.tokencalculator.ui.theme.MonoSmall
+import com.yoesuv.tokencalculator.ui.theme.TokenCalculatorTheme
 import com.yoesuv.tokencalculator.ui.theme.coolFg
 import kotlin.math.roundToInt
 
 /**
- * Tonal section cards (Composition + Live preview) replace the flat column,
- * matching the picker's section-card styling: a tonal header, then a titled
- * Composition card holding the three sliders, and a titled Live preview card
- * with a stacked mix bar and its legend. Notes and the Reset/Apply pair sit
- * below the cards.
+ * Part 07 — the usage composition editor, shared by the portrait/folded bottom
+ * sheet and the landscape/Expanded centered dialog (see
+ * [UsageCompositionDialogHost]). Tonal section cards (Composition + Live
+ * preview) replace the flat column, matching the picker's section-card styling.
+ *
+ * Three regions, so the primaries never move under the user:
+ *  1. a fixed tonal header — title, description, Close;
+ *  2. a body that scrolls only when the space is too short — the Composition
+ *     card and the Live preview card side by side from
+ *     [WIDE_LAYOUT_MIN_WIDTH] of content width (the same threshold the model
+ *     details sheet uses for its two cards), stacked below it;
+ *  3. a pinned Reset/Apply row, so Apply stays reachable on short landscape
+ *     windows and in the height-capped dialog (Part 07: keep Reset/Apply
+ *     together, keep the action row accessible).
+ *
+ * Insets: the sheet/dialog host owns the vertical ones (the modal sheet applies
+ * `SheetDefaults.windowInsets`, the dialog host applies the vertical
+ * safe-drawing insets); this content applies a single *symmetric* horizontal
+ * inset (see [rememberSymmetricHorizontalInset]) so a landscape display cutout
+ * never sits over a slider without pushing the whole editor off-centre.
  */
 @Composable
 fun UsageCompositionContent(
@@ -70,91 +99,101 @@ fun UsageCompositionContent(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            // Scroll only as a fallback when the space is too short (small or landscape screens).
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 24.dp)
-            .navigationBarsPadding(),
-    ) {
-        val total = draft.cachePercent + draft.inputPercent + draft.outputPercent
-
-        UsageHeader(
-            description = stringResource(R.string.usage_composition_description),
-            onDismiss = onDismiss,
-        )
-        Spacer(Modifier.height(12.dp))
-
-        SectionCard(stringResource(R.string.composition_section)) {
-            MixSliderRow(
-                label = stringResource(R.string.usage_cache_read),
-                value = draft.cachePercent,
-                onChange = { onSliderChanged(UsageMixEditor.Key.CACHE, it) },
-                onFinished = onSliderFinished,
-            )
-            MixSliderRow(
-                label = stringResource(R.string.usage_input),
-                value = draft.inputPercent,
-                onChange = { onSliderChanged(UsageMixEditor.Key.INPUT, it) },
-                onFinished = onSliderFinished,
-            )
-            MixSliderRow(
-                label = stringResource(R.string.usage_output),
-                value = draft.outputPercent,
-                onChange = { onSliderChanged(UsageMixEditor.Key.OUTPUT, it) },
-                onFinished = onSliderFinished,
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-        SectionCard(stringResource(R.string.preview_section)) {
-            MixBar(draft = draft, total = total)
-            Spacer(Modifier.height(8.dp))
-            MixLegend(
-                cacheLabel = stringResource(R.string.usage_cache_read),
-                inputLabel = stringResource(R.string.usage_input),
-                outputLabel = stringResource(R.string.usage_output),
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                stringResource(R.string.usage_total_percent, total),
-                style = MaterialTheme.typography.labelLarge,
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-        Text(
-            stringResource(R.string.usage_redistribution_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            stringResource(
-                R.string.usage_default_note,
-                UsageMix.DEFAULT.cachePercent,
-                UsageMix.DEFAULT.inputPercent,
-                UsageMix.DEFAULT.outputPercent,
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Spacer(Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val horizontalInset = rememberSymmetricHorizontalInset(maxWidth)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalInset),
         ) {
-            FilledTonalButton(onClick = onReset) { Text(stringResource(R.string.reset)) }
-            Spacer(Modifier.width(8.dp))
-            FilledTonalButton(
-                onClick = onApply,
-                enabled = draft != committed,
-            ) { Text(stringResource(R.string.apply)) }
+            UsageHeader(
+                description = stringResource(R.string.usage_composition_description),
+                onDismiss = onDismiss,
+                modifier = Modifier.padding(start = ContentGutter, end = ContentGutter, top = 8.dp),
+            )
+
+            // fill = false: when the editor fits, it stays content-sized instead of
+            // stretching to the sheet's full height and pushing the actions away.
+            BoxWithConstraints(modifier = Modifier.weight(1f, fill = false)) {
+                val wide = maxWidth >= WIDE_LAYOUT_MIN_WIDTH
+                val composition: @Composable (Modifier) -> Unit = { cardModifier ->
+                    CompositionCard(
+                        draft = draft,
+                        onSliderChanged = onSliderChanged,
+                        onSliderFinished = onSliderFinished,
+                        modifier = cardModifier,
+                    )
+                }
+                val preview: @Composable (Modifier) -> Unit = { cardModifier ->
+                    PreviewCard(draft = draft, modifier = cardModifier)
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = ContentGutter)
+                        .padding(top = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (wide) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            composition(Modifier.weight(1f))
+                            preview(Modifier.weight(1f))
+                        }
+                    } else {
+                        composition(Modifier.fillMaxWidth())
+                        preview(Modifier.fillMaxWidth())
+                    }
+                    CompositionNotes()
+                }
+            }
+
+            UsageActions(
+                canApply = draft != committed,
+                onReset = onReset,
+                onApply = onApply,
+            )
         }
     }
 }
+
+/**
+ * One horizontal inset for both edges.
+ *
+ * Landscape insets are almost never equal — a display cutout sits on one edge
+ * and the navigation bar on the other — so applying the raw left/right
+ * safe-drawing insets (or a bare `navigationBarsPadding()`, which only pads the
+ * navigated edge) shifts the whole editor sideways and leaves the two margins
+ * visibly different. Take the larger of the two instead, applied on both sides:
+ * the content clears the widest system element and stays centred.
+ *
+ * Capped at [SymmetricInsetMaxFraction] of the available width so an extreme
+ * inset can never eat the layout on a narrow window.
+ */
+@Composable
+internal fun rememberSymmetricHorizontalInset(maxWidth: Dp): Dp {
+    val padding = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()
+    val layoutDirection = LocalLayoutDirection.current
+    return symmetricHorizontalInset(
+        start = padding.calculateStartPadding(layoutDirection),
+        end = padding.calculateEndPadding(layoutDirection),
+        maxWidth = maxWidth,
+    )
+}
+
+/**
+ * The pure rule behind [rememberSymmetricHorizontalInset]: one value, taken from
+ * the larger edge, clamped to [SymmetricInsetMaxFraction] of the width.
+ */
+internal fun symmetricHorizontalInset(start: Dp, end: Dp, maxWidth: Dp): Dp =
+    maxOf(start, end).coerceAtMost(maxWidth * SymmetricInsetMaxFraction)
+
+/** Share of the width a symmetric horizontal inset may claim before being clamped. */
+private const val SymmetricInsetMaxFraction = 0.12f
 
 /**
  * Tonal header carrying the title, the description, and a Close action — the
@@ -162,9 +201,13 @@ fun UsageCompositionContent(
  * content rather than a flat run of rows.
  */
 @Composable
-private fun UsageHeader(description: String, onDismiss: () -> Unit) {
+private fun UsageHeader(
+    description: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -191,6 +234,108 @@ private fun UsageHeader(description: String, onDismiss: () -> Unit) {
                     contentDescription = stringResource(R.string.close),
                 )
             }
+        }
+    }
+}
+
+/** The three shares. One card so a wide layout can place it beside the preview. */
+@Composable
+private fun CompositionCard(
+    draft: UsageMix,
+    onSliderChanged: (UsageMixEditor.Key, Int) -> Unit,
+    onSliderFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SectionCard(stringResource(R.string.composition_section), modifier) {
+        MixSliderRow(
+            label = stringResource(R.string.usage_cache_read),
+            value = draft.cachePercent,
+            onChange = { onSliderChanged(UsageMixEditor.Key.CACHE, it) },
+            onFinished = onSliderFinished,
+        )
+        MixSliderRow(
+            label = stringResource(R.string.usage_input),
+            value = draft.inputPercent,
+            onChange = { onSliderChanged(UsageMixEditor.Key.INPUT, it) },
+            onFinished = onSliderFinished,
+        )
+        MixSliderRow(
+            label = stringResource(R.string.usage_output),
+            value = draft.outputPercent,
+            onChange = { onSliderChanged(UsageMixEditor.Key.OUTPUT, it) },
+            onFinished = onSliderFinished,
+        )
+    }
+}
+
+/** The stacked mix bar, its legend, and the running total. */
+@Composable
+private fun PreviewCard(draft: UsageMix, modifier: Modifier = Modifier) {
+    val total = draft.cachePercent + draft.inputPercent + draft.outputPercent
+    SectionCard(stringResource(R.string.preview_section), modifier) {
+        MixBar(draft = draft, total = total)
+        Spacer(Modifier.height(8.dp))
+        MixLegend(
+            cacheLabel = stringResource(R.string.usage_cache_read),
+            inputLabel = stringResource(R.string.usage_input),
+            outputLabel = stringResource(R.string.usage_output),
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.usage_total_percent, total),
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+}
+
+/** The two explanatory lines under the cards. */
+@Composable
+private fun CompositionNotes() {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            stringResource(R.string.usage_redistribution_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            stringResource(
+                R.string.usage_default_note,
+                UsageMix.DEFAULT.cachePercent,
+                UsageMix.DEFAULT.inputPercent,
+                UsageMix.DEFAULT.outputPercent,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * Pinned Reset/Apply pair. It is deliberately outside the scrolling body: on a
+ * short landscape window (or inside the height-capped dialog) the sliders may
+ * scroll, but Apply must never end up below the fold.
+ */
+@Composable
+private fun UsageActions(
+    canApply: Boolean,
+    onReset: () -> Unit,
+    onApply: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = ContentGutter, vertical = 12.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilledTonalButton(onClick = onReset) { Text(stringResource(R.string.reset)) }
+            Spacer(Modifier.width(8.dp))
+            FilledTonalButton(
+                onClick = onApply,
+                enabled = canApply,
+            ) { Text(stringResource(R.string.apply)) }
         }
     }
 }
@@ -227,6 +372,9 @@ private fun SectionCard(
  * remainder track when the shares sum below 100%. Segments draw from the
  * brand tones, each distinct: cache in the accent tone, input in the warm
  * secondary tone, output in the cool tone.
+ *
+ * `fill = false` on the weighted children keeps a zero share at zero width
+ * instead of handing it an even slice of the bar.
  */
 @Composable
 private fun MixBar(draft: UsageMix, total: Int) {
@@ -247,7 +395,7 @@ private fun MixBar(draft: UsageMix, total: Int) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .weight(share.toFloat().coerceAtLeast(0f)),
+                    .weight(weight = share.toFloat().coerceAtLeast(0f), fill = false),
             ) {
                 Box(
                     modifier = Modifier
@@ -258,7 +406,11 @@ private fun MixBar(draft: UsageMix, total: Int) {
             }
         }
         if (total < 100) {
-            Spacer(Modifier.fillMaxHeight().weight((100 - total).toFloat()))
+            Spacer(
+                Modifier
+                    .fillMaxHeight()
+                    .weight(weight = (100 - total).toFloat(), fill = false),
+            )
         }
     }
 }
@@ -332,5 +484,72 @@ private fun MixSliderRow(
         },
     )
 }
+
+// ---------------------------------------------------------------------------
+// Previews: the three window shapes the editor is shown in — a phone sheet,
+// the capped landscape dialog, and the unfolded tablet dialog where the
+// Composition and Live preview cards sit side by side.
+// ---------------------------------------------------------------------------
+
+private val previewCommitted = UsageMix.DEFAULT
+private val previewDraft = UsageMix(cachePercent = 55, inputPercent = 30, outputPercent = 15)
+
+@Preview(name = "Editor — phone sheet", widthDp = 412, heightDp = 640, showBackground = true)
+@Composable
+private fun UsageCompositionPhonePreview() {
+    TokenCalculatorTheme {
+        Surface(color = MaterialTheme.colorScheme.surface) { UsageCompositionContentPreview() }
+    }
+}
+
+// The dialog's real max width on a short window: the body scrolls and the
+// pinned Reset/Apply row has to stay reachable.
+@Preview(name = "Editor — landscape dialog", widthDp = 640, heightDp = 400, showBackground = true)
+@Composable
+private fun UsageCompositionLandscapePreview() {
+    TokenCalculatorTheme {
+        Surface(color = MaterialTheme.colorScheme.surface) { UsageCompositionContentPreview() }
+    }
+}
+
+// At the dialog cap the content is wider than WIDE_LAYOUT_MIN_WIDTH, so the
+// Composition and Live preview cards sit side by side.
+@Preview(name = "Editor — tablet dialog", widthDp = 640, heightDp = 560, showBackground = true)
+@Preview(
+    name = "Editor — tablet dialog dark",
+    widthDp = 640,
+    heightDp = 560,
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun UsageCompositionTabletPreview() {
+    TokenCalculatorTheme {
+        Surface(color = MaterialTheme.colorScheme.surface) { UsageCompositionContentPreview() }
+    }
+}
+
+@Composable
+private fun UsageCompositionContentPreview() {
+    UsageCompositionContent(
+        committed = previewCommitted,
+        draft = previewDraft,
+        onSliderChanged = { _, _ -> },
+        onSliderFinished = {},
+        onReset = {},
+        onApply = {},
+        onDismiss = {},
+    )
+}
+
+/** Horizontal gutter shared by the header, the scrolling body, and the actions. */
+private val ContentGutter = 16.dp
+
+/**
+ * From this content width the Composition card and the Live preview card sit
+ * side by side — the same threshold `ModelDetailsContent` uses, so the two
+ * modal surfaces switch to two columns together.
+ */
+private val WIDE_LAYOUT_MIN_WIDTH = 600.dp
 
 private val CardShape = RoundedCornerShape(16.dp)

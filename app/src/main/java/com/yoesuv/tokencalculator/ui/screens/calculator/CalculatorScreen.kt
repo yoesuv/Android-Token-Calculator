@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -75,8 +74,6 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.yoesuv.tokencalculator.R
 import com.yoesuv.tokencalculator.adaptive.AppLayoutMode
 import com.yoesuv.tokencalculator.adaptive.AppWindowInfo
-import com.yoesuv.tokencalculator.adaptive.HeightSizeClass
-import com.yoesuv.tokencalculator.adaptive.WidthSizeClass
 import com.yoesuv.tokencalculator.data.CurrencyPreferenceStore
 import com.yoesuv.tokencalculator.data.ExchangeRateStore
 import com.yoesuv.tokencalculator.domain.CatalogContract
@@ -239,16 +236,14 @@ fun CalculatorScreen(
 
     // Part 07: usage composition is a modal sheet or dialog, never a route.
     // Landscape (height-limited, width sufficient) and Expanded width use a
-    // centered dialog; portrait/folded/compact keep the bottom sheet.
+    // centered dialog; portrait/folded/compact keep the bottom sheet. The
+    // editor itself is inset-aware, so each host only supplies its chrome.
     if (state.isUsageSheetOpen) {
-        val useDialog = windowInfo.sizeClass.widthSizeClass == WidthSizeClass.Expanded ||
-            (
-                windowInfo.mode == AppLayoutMode.Stacked &&
-                    windowInfo.sizeClass.heightSizeClass == HeightSizeClass.Compact &&
-                    windowInfo.widthDp >= 480
-                )
-        if (useDialog) {
-            UsageCompositionDialogHost(onDismiss = viewModel::onUsageSheetDismissed) {
+        if (usageCompositionUsesDialog(windowInfo)) {
+            UsageCompositionDialogHost(
+                band = usageCompositionDialogBand(windowInfo),
+                onDismiss = viewModel::onUsageSheetDismissed,
+            ) {
                 UsageCompositionContent(
                     committed = state.usageMix,
                     draft = state.draftUsageMix ?: state.usageMix,
@@ -275,7 +270,6 @@ fun CalculatorScreen(
                     onReset = viewModel::onResetUsageMix,
                     onApply = viewModel::onApplyMix,
                     onDismiss = viewModel::onUsageSheetDismissed,
-                    modifier = Modifier.navigationBarsPadding(),
                 )
             }
         }
