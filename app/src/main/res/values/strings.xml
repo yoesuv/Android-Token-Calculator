@@ -91,11 +91,14 @@
     <string name="about_blurb">A pocket calculator for AI pricing: enter your budget in your local currency and see how many tokens it buys across different models — pricing and live FX rates come from a live model catalog, with an adjustable cache/input/output usage mix so the estimate matches how you actually use each model.</string>
     <string name="about_disclaimer_title">Data accuracy</string>
     <string name="about_disclaimer">The data is collected manually from various sources and may be inaccurate or out of date. Please verify any pricing information with the official model provider before making decisions based on it.</string>
+    <string name="about_no_browser">No browser found to open this link</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_link_github">GitHub</string>
     <string name="about_link_x">X (Twitter)</string>
     <string name="about_link_coffee">Buy me a coffee</string>
+    <string name="about_link_web">Web version</string>
     <string name="about_link_github_url" translatable="false">https://github.com/yoesuv/Vite-Token-Calculator</string>
     <string name="about_link_x_url" translatable="false">https://x.com/yoesuv</string>
     <string name="about_link_coffee_url" translatable="false">https://buymeacoffee.com/yoesuv</string>
+    <string name="about_link_web_url" translatable="false">https://token-calculator-43db8.web.app/</string>
 </resources>
