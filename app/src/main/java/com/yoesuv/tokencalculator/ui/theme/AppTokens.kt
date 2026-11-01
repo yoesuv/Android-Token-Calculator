@@ -43,8 +43,17 @@ object AppTokens {
     // every section rendered completely flat. `cardSurface` is the missing
     // elevated plane — one step lighter than the bar (+8 L*) so cards read as
     // separate objects; its border is transparent in light, where the section
-    // shadow already does that job (light rendering stays byte-identical).
-    val cardSurface = ColorSchemePair(Color(0xFFF7F6F2), Color(0xFF2E2A25))
+    // shadow already does that job.
+    //
+    // Light must be `panel` (#FFFFFF), the palette's own "Panel (cards, app
+    // bar, popovers)" role — NOT the page background (#F7F6F2). The two light
+    // values diverged when this pair was introduced: dark needed a lift over
+    // #191816, and `background.light` was reused as the light half, which
+    // painted every section card the same colour as the canvas so no card read
+    // as a card (the app bar stayed white and became the brightest plane on
+    // screen). Both halves are now a real lift: +100 % lightness in light,
+    // +8 L* in dark.
+    val cardSurface = ColorSchemePair(panel.light, Color(0xFF2E2A25))
     val cardBorder = ColorSchemePair(Color(0x00000000), Color(0xFF453F37))
 
     // App bar bottom edge. Light separates on its own (white panel on a #F7F6F2
