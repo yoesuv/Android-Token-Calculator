@@ -1,6 +1,7 @@
 package com.yoesuv.tokencalculator.adaptive
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -164,5 +165,78 @@ class AppLayoutResolverTest {
         assertEquals(280, AppLayoutResolver.controlsPaneWidthDp(400))
         assertEquals(300, AppLayoutResolver.controlsPaneWidthDp(834))
         assertEquals(360, AppLayoutResolver.controlsPaneWidthDp(1600))
+    }
+
+    @Test
+    fun `a landscape phone has no room for a details pane`() {
+        // 914x411 dp (a 2400x1080 px phone on its side) is wide enough in
+        // principle but only ~150 dp tall below the picker header, so the pane
+        // is refused and the screen keeps the modal sheet (Part 08).
+        val plan = AppLayoutResolver.resolve(914, 411, 2400, 1080, 2.625f, null)
+        assertEquals(AppLayoutMode.TwoPane, plan.mode)
+        assertEquals(329, plan.splitDp)
+        assertEquals(0, plan.detailsWidthDp)
+    }
+
+    @Test
+    fun `a details pane needs height as well as width`() {
+        // Same 1280 dp width, three heights: the pane appears only once the
+        // content below the header is tall enough to be readable.
+        assertEquals(0, AppLayoutResolver.resolve(1280, 420, 2560, 840, 2f, null).detailsWidthDp)
+        assertEquals(0, AppLayoutResolver.resolve(1280, 480, 2560, 960, 2f, null).detailsWidthDp)
+        assertEquals(360, AppLayoutResolver.resolve(1280, 800, 2560, 1600, 2f, null).detailsWidthDp)
+    }
+
+    @Test
+    fun `details pane never squeezes the list below one column`() {
+        // Either the plan carries no details pane, or both panes stay usable.
+        for (width in 600..1600 step 10) {
+            for (height in listOf(411, 900)) {
+                val plan = AppLayoutResolver.resolve(width, height, width * 2, height * 2, 2f, null)
+                if (plan.mode != AppLayoutMode.TwoPane) continue
+                val listWidth = width - plan.splitDp - plan.detailsWidthDp
+                assertTrue(
+                    "${width}x$height: list pane $listWidth dp too narrow",
+                    listWidth >= AppLayoutResolver.MIN_PANE_WIDTH_DP,
+                )
+                if (plan.detailsWidthDp > 0) {
+                    assertTrue(
+                        "${width}x$height: details pane too narrow",
+                        plan.detailsWidthDp >= AppLayoutResolver.MIN_DETAILS_WIDTH_DP,
+                    )
+                    assertTrue(
+                        "${width}x$height: details pane only for tall windows",
+                        height >= 700,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a narrow two-pane window falls back to the details sheet`() {
+        // 842 dp is the common landscape-phone width: three panes do not fit, so
+        // the details pane is dropped and the screen uses the modal sheet.
+        val phone = AppLayoutResolver.resolve(842, 411, 2212, 1080, 2.625f, null)
+        assertEquals(AppLayoutMode.TwoPane, phone.mode)
+        assertEquals(0, phone.detailsWidthDp)
+        // The same width with a tall window keeps the half split, which leaves
+        // even less room: still no details pane.
+        assertEquals(0, AppLayoutResolver.resolve(842, 900, 1684, 1800, 2f, null).detailsWidthDp)
+    }
+
+    @Test
+    fun `wide unfolded windows can afford a details pane`() {
+        val plan = AppLayoutResolver.resolve(1280, 800, 2560, 1600, 2f, null)
+        assertEquals(640, plan.splitDp)
+        assertEquals(360, plan.detailsWidthDp)
+        assertEquals(1280 - 640 - 360, 280)
+    }
+
+    @Test
+    fun `stacked and tabletop plans carry no details width`() {
+        assertEquals(0, AppLayoutResolver.resolve(400, 800, 800, 1600, 2f, null).detailsWidthDp)
+        val hinge = fold(PixelBounds(0, 400, 1600, 460), orientation = FoldFeature.Orientation.HORIZONTAL, state = FoldFeature.State.HALF_OPENED)
+        assertEquals(0, AppLayoutResolver.resolve(800, 900, 1600, 1800, 2f, hinge).detailsWidthDp)
     }
 }

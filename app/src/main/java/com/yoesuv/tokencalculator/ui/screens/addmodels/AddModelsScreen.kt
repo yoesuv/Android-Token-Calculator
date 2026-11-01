@@ -1,9 +1,12 @@
 package com.yoesuv.tokencalculator.ui.screens.addmodels
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,18 +36,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yoesuv.tokencalculator.R
 import com.yoesuv.tokencalculator.adaptive.AppLayoutMode
+import com.yoesuv.tokencalculator.adaptive.AppLayoutResolver
+import com.yoesuv.tokencalculator.adaptive.AppWindowMetrics
 import com.yoesuv.tokencalculator.adaptive.AppWindowInfo
-import com.yoesuv.tokencalculator.adaptive.WidthSizeClass
+import com.yoesuv.tokencalculator.adaptive.FoldFeature
+import com.yoesuv.tokencalculator.adaptive.PixelBounds
+import com.yoesuv.tokencalculator.adaptive.WindowSizeClass
 import com.yoesuv.tokencalculator.data.CurrencyPreferenceStore
 import com.yoesuv.tokencalculator.domain.CatalogContract
 import com.yoesuv.tokencalculator.domain.CatalogModel
 import com.yoesuv.tokencalculator.domain.Fx
+import com.yoesuv.tokencalculator.domain.PriceKind
 import com.yoesuv.tokencalculator.domain.PriceOverrideMap
 import com.yoesuv.tokencalculator.domain.SelectionState
 import com.yoesuv.tokencalculator.domain.makeFx
@@ -51,6 +64,7 @@ import com.yoesuv.tokencalculator.ui.SelectionStatus
 import com.yoesuv.tokencalculator.ui.components.ModelDetailsContent
 import com.yoesuv.tokencalculator.ui.components.ThemeTogglePill
 import com.yoesuv.tokencalculator.ui.screens.calculator.DEFAULT_CURRENCY
+import com.yoesuv.tokencalculator.ui.theme.TokenCalculatorTheme
 
 /**
  * Breathing room between the top app bar and the search field.
@@ -62,6 +76,101 @@ import com.yoesuv.tokencalculator.ui.screens.calculator.DEFAULT_CURRENCY
  * insets.
  */
 private val SearchTopGap = 14.dp
+
+/**
+ * Gap between the search field and the selection strip.
+ *
+ * 14 dp in normal layouts; compressed on short windows, where the search
+ * field, the strip, and the app bar together took 148 dp of a 411 dp
+ * landscape phone and left the list barely two rows of viewport.
+ */
+private val HeaderGap = 14.dp
+private val HeaderGapShort = 8.dp
+
+/** Gap between the app bar and the search field, compressed on short windows. */
+private val CompactSearchTopGap = 8.dp
+
+
+/** Start/end safe-drawing inset of the window (landscape navigation bar, cutout). */
+@Composable
+private fun PaddingValues.horizontalInsets(): Pair<Dp, Dp> {
+    val layoutDirection = LocalLayoutDirection.current
+    return calculateStartPadding(layoutDirection) to calculateEndPadding(layoutDirection)
+}
+
+/**
+ * Gap between the app bar and the search field.
+ *
+ * On a 411 dp landscape phone every dp of vertical space is list viewport, so
+ * a short window tightens this and collapses the selection strip to one row.
+ */
+private fun headerTopGap(windowInfo: AppWindowInfo): Dp =
+    if (windowInfo.isShortWindow) CompactSearchTopGap else SearchTopGap
+
+/**
+ * How many card columns the model list can show at a given width.
+ *
+ * The rows are cards, not list cells: squeezing three into a pane makes the
+ * model name and its full id unreadable. Two columns need
+ * `2 * ModelRowMinWidth + RowGutter`, which is why a 914 dp landscape phone's
+ * list pane (566 dp) stays at one column while an unfolded tablet's does not.
+ */
+private const val ModelRowMinWidthDp = 260
+private val RowGutter = 8.dp
+
+private fun modelListColumns(widthDp: Int): Int =
+    ((widthDp + RowGutter.value.toInt()) / (ModelRowMinWidthDp + RowGutter.value.toInt()))
+        .coerceIn(1, 2)
+
+/**
+ * The screen intents a layout host can raise. The real screen passes the
+ * ViewModel and store calls; previews pass no-ops, so every layout renders in
+ * @Preview without a DataStore-backed ViewModel or the shared selection store.
+ */
+private class AddModelsActions(
+    val onQueryChanged: (String) -> Unit,
+    val onToggle: (String) -> Unit,
+    val onOpenDetails: (String) -> Unit,
+    val onRetry: () -> Unit,
+    val addFirstAvailable: (visible: List<String>, catalog: List<String>) -> Unit,
+    val modelById: (String) -> CatalogModel?,
+    val onSavePrice: (String, PriceKind, Double) -> Unit,
+) {
+    companion object {
+        /** Preview seam: no store, no catalog, every action inert. */
+        val None = AddModelsActions({}, {}, {}, {}, { _, _ -> }, { null }, { _, _, _ -> })
+
+        /** Preview seam that can still resolve a model for the details pane. */
+        fun withCatalog(catalog: List<CatalogModel>) = AddModelsActions(
+            onQueryChanged = {},
+            onToggle = {},
+            onOpenDetails = {},
+            onRetry = {},
+            addFirstAvailable = { _, _ -> },
+            modelById = { id -> catalog.firstOrNull { it.id == id } },
+            onSavePrice = { _, _, _ -> },
+        )
+    }
+}
+
+/**
+ * Binds the ViewModel and the shared store into one [AddModelsActions].
+ *
+ * [store] is nullable only so the preview seam compiles against the same class;
+ * the screen always passes the real store.
+ */
+private fun addModelsActions(
+    viewModel: AddModelsViewModel,
+    store: ModelSelectionStore,
+) = AddModelsActions(
+    onQueryChanged = viewModel::onSearchQueryChanged,
+    onToggle = viewModel::onToggleSelect,
+    onOpenDetails = viewModel::onOpenDetails,
+    onRetry = store::retry,
+    addFirstAvailable = store::addFirstAvailable,
+    modelById = store::modelById,
+    onSavePrice = { id, kind, cents -> store.setPriceOverride(id, kind, cents) },
+)
 
 /**
  * Add models — the picker surface (Part 04 + Part 08). Reads the shared
@@ -97,10 +206,10 @@ fun AddModelsScreen(
     val catalogRates by selectionStore.ratesState.collectAsState()
     val priceOverrides by selectionStore.priceOverrides.collectAsState()
 
-    // The details sheet prices in the active display currency (Vite App passes
-    // the same `fx` to the picker as to the balance section). The preference is
-    // read from DataStore — the calculator owns changing it; this screen only
-    // reads it, so an entry here always matches the calculator's rates.
+    // The details surface prices in the active display currency (Vite App
+    // passes the same `fx` to the picker as to the balance section). The
+    // preference is read from DataStore — the calculator owns changing it;
+    // this screen only reads it, so an entry here always matches.
     val context = LocalContext.current
     val storedCurrency by remember(context) { CurrencyPreferenceStore.currency(context) }
         .collectAsState(initial = null)
@@ -109,12 +218,17 @@ fun AddModelsScreen(
 
     // Search filters display name, full name, and provider, case-insensitively
     // (Vite: `${displayName} ${fullName} ${provider}`.toLowerCase().includes).
-    val filtered = catalog.filter { model ->
+    val filtered = remember(catalog, state.searchQuery) {
         val query = state.searchQuery.trim().lowercase()
-        query.isBlank() ||
-            model.displayName.lowercase().contains(query) ||
-            model.fullName.lowercase().contains(query) ||
-            model.provider.lowercase().contains(query)
+        if (query.isBlank()) {
+            catalog
+        } else {
+            catalog.filter { model ->
+                model.displayName.lowercase().contains(query) ||
+                    model.fullName.lowercase().contains(query) ||
+                    model.provider.lowercase().contains(query)
+            }
+        }
     }
     val selectedIds = selection.ids.toSet()
     val selectedModels = selectionStore.selectedModels(selection)
@@ -130,10 +244,25 @@ fun AddModelsScreen(
         if (selection.alerts > 0) view.announceForAccessibility(limitNoticeText)
     }
 
-    // Inline details column only at Expanded width. Medium two-pane keeps the
-    // list and chips at usable widths and uses the sheet (Part 08).
-    val inlineDetails = windowInfo.mode == AppLayoutMode.TwoPane &&
-        windowInfo.sizeClass.widthSizeClass == WidthSizeClass.Expanded
+    val actions = remember(viewModel, selectionStore) {
+        addModelsActions(viewModel, selectionStore)
+    }
+    val pickerData = AddModelsPickerData(
+        state = state,
+        selection = selection,
+        selectedModels = selectedModels,
+        catalog = catalog,
+        filtered = filtered,
+        status = status,
+        errorMessage = errorMessage,
+        anyFree = anyFree,
+    )
+
+    // Inline details column needs a pane wide enough to hold a form beside a
+    // readable list (Part 08: "open model details as a modal bottom sheet
+    // instead of forcing a cramped side pane"). The resolver only hands out a
+    // details width it is willing to show; 0 means the sheet is used instead.
+    val inlineDetails = windowInfo.isTwoPane && windowInfo.plan.detailsWidthDp > 0
 
     Scaffold(
         modifier = modifier,
@@ -171,52 +300,35 @@ fun AddModelsScreen(
     ) { insets ->
         when (windowInfo.mode) {
             AppLayoutMode.TwoPane -> AddModelsTwoPane(
-                state = state,
+                data = pickerData,
                 fx = fx,
                 priceOverrides = priceOverrides,
+                windowInfo = windowInfo,
+                contentPadding = insets,
+                onDone = onNavigateBack,
+                actions = actions,
                 inlineDetails = inlineDetails,
                 onCloseDetails = viewModel::onDetailsDismissed,
-                selection = selection,
-                catalog = catalog,
-                filtered = filtered,
-                status = status,
-                errorMessage = errorMessage,
-                windowInfo = windowInfo,
-                contentPadding = insets,
-                onDone = onNavigateBack,
-                store = selectionStore,
-                viewModel = viewModel,
             )
             AppLayoutMode.Tabletop -> AddModelsTabletop(
-                state = state,
-                selection = selection,
-                catalog = catalog,
-                filtered = filtered,
-                status = status,
-                errorMessage = errorMessage,
+                data = pickerData,
                 windowInfo = windowInfo,
                 contentPadding = insets,
                 onDone = onNavigateBack,
-                store = selectionStore,
-                viewModel = viewModel,
+                actions = actions,
             )
             AppLayoutMode.Stacked -> AddModelsStacked(
-                state = state,
-                selection = selection,
-                catalog = catalog,
-                filtered = filtered,
-                status = status,
-                errorMessage = errorMessage,
+                data = pickerData,
+                windowInfo = windowInfo,
                 contentPadding = insets,
                 onDone = onNavigateBack,
-                store = selectionStore,
-                viewModel = viewModel,
+                actions = actions,
             )
         }
     }
 
-    // Model details: modal sheet everywhere except inline Expanded two-pane,
-    // where the details column sits inside the TwoPane row.
+    // Model details: modal sheet everywhere except inline two-pane, where the
+    // details pane sits beside the list.
     state.detailsModelId?.let { modelId ->
         if (!inlineDetails) {
             // skipPartiallyExpanded: open at full height so Close/prices are visible without scrolling.
@@ -227,12 +339,10 @@ fun AddModelsScreen(
                 sheetState = sheetState,
             ) {
                 ModelDetailsContent(
-                    model = selectionStore.modelById(modelId),
+                    model = actions.modelById(modelId),
                     fx = fx,
                     priceOverrides = priceOverrides,
-                    onSavePrice = { kind, cents ->
-                        selectionStore.setPriceOverride(modelId, kind, cents)
-                    },
+                    onSavePrice = { kind, cents -> actions.onSavePrice(modelId, kind, cents) },
                     onDismiss = viewModel::onDetailsDismissed,
                 )
             }
@@ -241,10 +351,29 @@ fun AddModelsScreen(
 }
 
 /**
- * Inline details column (Expanded TwoPane): the info action shows the same
- * [ModelDetailsContent] between the list and the chips column. It has no header
- * of its own, because the content already shows the model name and a Close button.
- * Its width is a weight, so it follows the window instead of a fixed 340dp.
+ * Everything the three layout hosts render from, so each host takes one value
+ * instead of eleven parameters and the previews can supply it directly.
+ */
+private data class AddModelsPickerData(
+    val state: AddModelsUiState,
+    val selection: SelectionState,
+    val selectedModels: List<CatalogModel>,
+    val catalog: List<CatalogModel>,
+    val filtered: List<CatalogModel>,
+    val status: SelectionStatus,
+    val errorMessage: String,
+    val anyFree: Boolean,
+) {
+    /** Search-visible ids first, then the whole catalog — the ghost slot's order. */
+    val visibleIds: List<String> get() = filtered.map { it.id }
+    val catalogIds: List<String> get() = catalog.map { it.id }
+    val selectedIds: Set<String> get() = selection.ids.toSet()
+}
+
+/**
+ * Inline details pane (two-pane): the info action shows the same
+ * [ModelDetailsContent] beside the list. It has no header of its own, because
+ * the content already shows the model name and a Close button.
  * The content scrolls itself, so this column must not scroll.
  */
 @Composable
@@ -253,15 +382,15 @@ private fun AddModelsDetailsPane(
     fx: Fx,
     priceOverrides: PriceOverrideMap,
     onClose: () -> Unit,
-    store: ModelSelectionStore,
+    actions: AddModelsActions,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
         ModelDetailsContent(
-            model = store.modelById(modelId),
+            model = actions.modelById(modelId),
             fx = fx,
             priceOverrides = priceOverrides,
-            onSavePrice = { kind, cents -> store.setPriceOverride(modelId, kind, cents) },
+            onSavePrice = { kind, cents -> actions.onSavePrice(modelId, kind, cents) },
             onDismiss = onClose,
             modifier = Modifier.weight(1f),
         )
@@ -278,46 +407,61 @@ private fun AddModelsDetailsPane(
  */
 @Composable
 private fun AddModelsHeader(
-    state: AddModelsUiState,
-    selectedModels: List<CatalogModel>,
-    status: SelectionStatus,
-    anyFree: Boolean,
-    onQueryChanged: (String) -> Unit,
-    onRemove: (String) -> Unit,
-    onAddFirstAvailable: () -> Unit,
+    data: AddModelsPickerData,
+    actions: AddModelsActions,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     Column(modifier = modifier) {
         ModelSearchField(
-            query = state.searchQuery,
-            onQueryChange = onQueryChanged,
+            query = data.state.searchQuery,
+            onQueryChange = actions.onQueryChanged,
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(if (compact) HeaderGapShort else HeaderGap))
         SelectedModelsStrip(
-            selectedModels = selectedModels,
+            selectedModels = data.selectedModels,
             maxSelected = CatalogContract.MAX_SELECTED,
-            canAdd = status == SelectionStatus.Ready && anyFree,
-            onRemove = onRemove,
-            onAddFirstAvailable = onAddFirstAvailable,
+            canAdd = data.status == SelectionStatus.Ready && data.anyFree,
+            onRemove = actions.onToggle,
+            onAddFirstAvailable = { actions.addFirstAvailable(data.visibleIds, data.catalogIds) },
+            compact = compact,
         )
     }
+}
+
+/** The list, with as many columns as this pane can hold readable cards. */
+@Composable
+private fun AddModelsList(
+    data: AddModelsPickerData,
+    actions: AddModelsActions,
+    listWidthDp: Int,
+    modifier: Modifier = Modifier,
+) {
+    ModelPickerList(
+        status = data.status,
+        errorMessage = data.errorMessage,
+        catalog = data.catalog,
+        filtered = data.filtered,
+        selectedIds = data.selectedIds,
+        onToggle = actions.onToggle,
+        onRetry = actions.onRetry,
+        onOpenDetails = actions.onOpenDetails,
+        onQuery = data.state.searchQuery,
+        columns = modelListColumns(listWidthDp),
+        modifier = modifier,
+    )
 }
 
 // Stacked: search + strip pinned at the top, list scrolls, Done at the bottom.
 @Composable
 private fun AddModelsStacked(
-    state: AddModelsUiState,
-    selection: SelectionState,
-    catalog: List<CatalogModel>,
-    filtered: List<CatalogModel>,
-    status: SelectionStatus,
-    errorMessage: String,
+    data: AddModelsPickerData,
+    windowInfo: AppWindowInfo,
     contentPadding: PaddingValues,
     onDone: () -> Unit,
-    store: ModelSelectionStore,
-    viewModel: AddModelsViewModel,
+    actions: AddModelsActions,
 ) {
-    val selectedModels = store.selectedModels(selection)
+    val (insetStart, insetEnd) = contentPadding.horizontalInsets()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -327,44 +471,41 @@ private fun AddModelsStacked(
             .imePadding(),
     ) {
         AddModelsHeader(
-            state = state,
-            selectedModels = selectedModels,
-            status = status,
-            anyFree = catalog.any { it.id !in selection.ids.toSet() },
-            onQueryChanged = viewModel::onSearchQueryChanged,
-            onRemove = viewModel::onToggleSelect,
-            onAddFirstAvailable = {
-                store.addFirstAvailable(filtered.map { it.id }, catalog.map { it.id })
-            },
+            data = data,
+            actions = actions,
+            compact = windowInfo.isShortWindow,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    top = contentPadding.calculateTopPadding() + SearchTopGap,
-                    start = 20.dp,
-                    end = 20.dp,
+                    top = contentPadding.calculateTopPadding() + headerTopGap(windowInfo),
+                    start = insetStart + 20.dp,
+                    end = insetEnd + 20.dp,
                 ),
         )
         // Limit notice: every blocked pick bumps [SelectionState.alerts]; the
         // store dismisses it ~4s later (Part 04). Shown above the list.
-        if (selection.alerts > 0) {
+        if (data.selection.alerts > 0) {
             LimitNotice(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                modifier = Modifier.padding(
+                    start = insetStart + 20.dp,
+                    end = insetEnd + 20.dp,
+                    top = 4.dp,
+                    bottom = 4.dp,
+                ),
             )
         }
-        ModelPickerList(
-            status = status,
-            errorMessage = errorMessage,
-            catalog = catalog,
-            filtered = filtered,
-            selectedIds = selection.ids.toSet(),
-            onToggle = viewModel::onToggleSelect,
-            onRetry = store::retry,
-            onOpenDetails = viewModel::onOpenDetails,
-            onQuery = state.searchQuery,
-            modifier = Modifier.weight(1f),
+        AddModelsList(
+            data = data,
+            actions = actions,
+            // The list's own width is the window minus both gutters: at least
+            // one column, two once the pane is wide enough for readable cards.
+            listWidthDp = 0,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = insetStart, end = insetEnd),
         )
         PickerActionBar(
-            selectedCount = selection.ids.size,
+            selectedCount = data.selection.ids.size,
             maxSelected = CatalogContract.MAX_SELECTED,
             onDone = onDone,
             modifier = Modifier.padding(bottom = contentPadding.calculateBottomPadding()),
@@ -372,124 +513,117 @@ private fun AddModelsStacked(
     }
 }
 
-// Two-pane: search + list on the left, selected chips + Done on the right.
+/**
+ * Two-pane (Part 08 landscape): search and the selection strip span the full
+ * width, the model list and an optional details pane sit below them, and Done
+ * is pinned across the bottom.
+ *
+ * The horizontal split is [AppWindowInfo.plan]'s `splitDp`, so when the device
+ * is an unfolded foldable with a fully occluding vertical hinge, the pane edge
+ * lands on the hinge and nothing interactive straddles it.
+ */
 @Composable
 private fun AddModelsTwoPane(
-    state: AddModelsUiState,
-    selection: SelectionState,
-    catalog: List<CatalogModel>,
-    filtered: List<CatalogModel>,
-    status: SelectionStatus,
-    errorMessage: String,
+    data: AddModelsPickerData,
+    fx: Fx,
+    priceOverrides: PriceOverrideMap,
     windowInfo: AppWindowInfo,
     contentPadding: PaddingValues,
     onDone: () -> Unit,
-    store: ModelSelectionStore,
-    viewModel: AddModelsViewModel,
-    fx: Fx,
-    priceOverrides: PriceOverrideMap,
+    actions: AddModelsActions,
     inlineDetails: Boolean,
     onCloseDetails: () -> Unit,
 ) {
-    val selectedModels = store.selectedModels(selection)
-    // With details open the row is list | details | chips; otherwise list | chips.
-    val detailsId = if (inlineDetails) state.detailsModelId else null
-    val listWeight = if (detailsId != null) 0.40f else 0.62f
-    val sideWeight = if (detailsId != null) 0.24f else 0.38f
-    Row(modifier = Modifier.fillMaxSize()) {
-        Column(
+    val (insetStart, insetEnd) = contentPadding.horizontalInsets()
+    // With details open the row is list | details; otherwise the list takes the
+    // whole width below the header.
+    val detailsId = if (inlineDetails) data.state.detailsModelId else null
+    val detailsWidth = windowInfo.plan.detailsWidthDp.dp
+    Column(modifier = Modifier.fillMaxSize()) {
+        AddModelsHeader(
+            data = data,
+            actions = actions,
+            compact = windowInfo.isShortWindow,
             modifier = Modifier
-                .weight(listWeight)
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(
-                    top = contentPadding.calculateTopPadding() + SearchTopGap,
-                    bottom = contentPadding.calculateBottomPadding(),
-                    start = 20.dp,
+                    top = contentPadding.calculateTopPadding() + headerTopGap(windowInfo),
+                    start = insetStart + 20.dp,
+                    end = insetEnd + 20.dp,
                 ),
-        ) {
-            ModelSearchField(
-                query = state.searchQuery,
-                onQueryChange = viewModel::onSearchQueryChanged,
-            )
-            Spacer(Modifier.height(14.dp))
-            ModelPickerList(
-                status = status,
-                errorMessage = errorMessage,
-                catalog = catalog,
-                filtered = filtered,
-                selectedIds = selection.ids.toSet(),
-                onToggle = viewModel::onToggleSelect,
-                onRetry = store::retry,
-                onOpenDetails = viewModel::onOpenDetails,
-                onQuery = state.searchQuery,
-                modifier = Modifier.weight(1f),
+        )
+        if (data.selection.alerts > 0) {
+            LimitNotice(
+                modifier = Modifier.padding(
+                    start = insetStart + 20.dp,
+                    end = insetEnd + 20.dp,
+                    top = 8.dp,
+                ),
             )
         }
-        detailsId?.let { modelId ->
-            AddModelsDetailsPane(
-                modelId = modelId,
-                fx = fx,
-                priceOverrides = priceOverrides,
-                onClose = onCloseDetails,
-                store = store,
+        Row(modifier = Modifier.weight(1f)) {
+            // The list is laid out with `weight(1f)`, so its width is whatever
+            // the details pane does not take — splitDp is NOT part of this sum
+            // (it only decides where an open details pane starts, which the
+            // resolver already folds into detailsWidthDp). Counting splitDp
+            // here made a 1280 dp window believe it had 280 dp of list when it
+            // really had 920, and the column count came out one column short.
+            val detailsDp = if (detailsId != null) windowInfo.plan.detailsWidthDp else 0
+            val listWidthDp = windowInfo.widthDp -
+                detailsDp -
+                (insetStart + insetEnd).value.toInt()
+            AddModelsList(
+                data = data,
+                actions = actions,
+                listWidthDp = listWidthDp,
                 modifier = Modifier
-                    .weight(0.36f)
+                    .weight(1f)
                     .fillMaxHeight()
-                    .padding(
-                        top = contentPadding.calculateTopPadding(),
-                        bottom = contentPadding.calculateBottomPadding(),
-                    ),
+                    .padding(start = insetStart, end = if (detailsId != null) 0.dp else insetEnd),
             )
-        }
-        Column(
-            modifier = Modifier
-                .weight(sideWeight)
-                .fillMaxSize()
-                .padding(
-                    top = contentPadding.calculateTopPadding(),
-                    bottom = contentPadding.calculateBottomPadding(),
-                    end = 20.dp,
-                ),
-        ) {
-            if (selection.alerts > 0) {
-                LimitNotice(modifier = Modifier.padding(top = 8.dp))
+            detailsId?.let { modelId ->
+                AddModelsDetailsPane(
+                    modelId = modelId,
+                    fx = fx,
+                    priceOverrides = priceOverrides,
+                    onClose = onCloseDetails,
+                    actions = actions,
+                    modifier = Modifier
+                        .width(detailsWidth)
+                        .fillMaxHeight()
+                        .padding(end = insetEnd),
+                )
             }
-            SelectedModelsPanel(
-                selectedModels = selectedModels,
-                maxSelected = CatalogContract.MAX_SELECTED,
-                canAdd = status == SelectionStatus.Ready &&
-                    catalog.any { it.id !in selection.ids.toSet() },
-                onRemove = viewModel::onToggleSelect,
-                onAddFirstAvailable = {
-                    store.addFirstAvailable(filtered.map { it.id }, catalog.map { it.id })
-                },
-            )
-            Spacer(Modifier.weight(1f))
-            PickerActionBar(
-                selectedCount = selection.ids.size,
-                maxSelected = CatalogContract.MAX_SELECTED,
-                onDone = onDone,
-            )
         }
+        PickerActionBar(
+            selectedCount = data.selection.ids.size,
+            maxSelected = CatalogContract.MAX_SELECTED,
+            onDone = onDone,
+            compact = windowInfo.isShortWindow,
+            modifier = Modifier.padding(
+                start = insetStart,
+                end = insetEnd,
+                bottom = contentPadding.calculateBottomPadding(),
+            ),
+        )
     }
 }
 
-// Tabletop: list in the upper panel, selection + Done in the lower panel (Part 08).
+/**
+ * Tabletop: list in the upper panel, selection + Done in the lower panel
+ * (Part 08). The lower panel scrolls, because a half-opened foldable can leave
+ * less height than the chip panel needs — clipping the Done button across a
+ * hinge is worse than a short scroll.
+ */
 @Composable
 private fun AddModelsTabletop(
-    state: AddModelsUiState,
-    selection: SelectionState,
-    catalog: List<CatalogModel>,
-    filtered: List<CatalogModel>,
-    status: SelectionStatus,
-    errorMessage: String,
+    data: AddModelsPickerData,
     windowInfo: AppWindowInfo,
     contentPadding: PaddingValues,
     onDone: () -> Unit,
-    store: ModelSelectionStore,
-    viewModel: AddModelsViewModel,
+    actions: AddModelsActions,
 ) {
-    val selectedModels = store.selectedModels(selection)
+    val (insetStart, insetEnd) = contentPadding.horizontalInsets()
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -497,66 +631,260 @@ private fun AddModelsTabletop(
                 .height(windowInfo.plan.tableSplitDp.dp),
         ) {
             AddModelsHeader(
-                state = state,
-                selectedModels = selectedModels,
-                status = status,
-                anyFree = catalog.any { it.id !in selection.ids.toSet() },
-                onQueryChanged = viewModel::onSearchQueryChanged,
-                onRemove = viewModel::onToggleSelect,
-                onAddFirstAvailable = {
-                    store.addFirstAvailable(filtered.map { it.id }, catalog.map { it.id })
-                },
+                data = data,
+                actions = actions,
                 modifier = Modifier.padding(
                     top = contentPadding.calculateTopPadding() + SearchTopGap,
-                    start = 20.dp,
-                    end = 20.dp,
+                    start = insetStart + 20.dp,
+                    end = insetEnd + 20.dp,
                 ),
             )
-            if (selection.alerts > 0) {
-                LimitNotice(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            if (data.selection.alerts > 0) {
+                LimitNotice(
+                    modifier = Modifier.padding(
+                        start = insetStart + 20.dp,
+                        end = insetEnd + 20.dp,
+                        top = 4.dp,
+                        bottom = 4.dp,
+                    ),
+                )
             }
-            ModelPickerList(
-                status = status,
-                errorMessage = errorMessage,
-                catalog = catalog,
-                filtered = filtered,
-                selectedIds = selection.ids.toSet(),
-                onToggle = viewModel::onToggleSelect,
-                onRetry = store::retry,
-                onOpenDetails = viewModel::onOpenDetails,
-                onQuery = state.searchQuery,
+            AddModelsList(
+                data = data,
+                actions = actions,
+                // The upper panel uses the full window width above the hinge.
+                listWidthDp = windowInfo.widthDp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .padding(start = insetStart, end = insetEnd),
             )
         }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .verticalScroll(rememberScrollState())
                 .padding(
-                    start = 20.dp,
-                    end = 20.dp,
+                    start = insetStart + 20.dp,
+                    end = insetEnd + 20.dp,
                     top = 12.dp,
                     bottom = contentPadding.calculateBottomPadding(),
                 ),
         ) {
             SelectedModelsPanel(
-                selectedModels = selectedModels,
+                selectedModels = data.selectedModels,
                 maxSelected = CatalogContract.MAX_SELECTED,
-                canAdd = status == SelectionStatus.Ready &&
-                    catalog.any { it.id !in selection.ids.toSet() },
-                onRemove = viewModel::onToggleSelect,
+                canAdd = data.status == SelectionStatus.Ready && data.anyFree,
+                onRemove = actions.onToggle,
                 onAddFirstAvailable = {
-                    store.addFirstAvailable(filtered.map { it.id }, catalog.map { it.id })
+                    actions.addFirstAvailable(data.visibleIds, data.catalogIds)
                 },
             )
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(12.dp))
             PickerActionBar(
-                selectedCount = selection.ids.size,
+                selectedCount = data.selection.ids.size,
                 maxSelected = CatalogContract.MAX_SELECTED,
                 onDone = onDone,
+                compact = windowInfo.isShortWindow,
             )
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Previews
+//
+// The screen itself needs a DataStore-backed ViewModel and the shared store, so
+// each preview renders one layout host directly through the same `AddModelsActions`
+// seam the real screen uses. Window info comes from the real resolver, so a
+// preview cannot drift from what the device produces.
+// ---------------------------------------------------------------------------
+
+private fun previewCatalogModel(
+    id: String,
+    displayName: String,
+    provider: String,
+    inputCents: Double,
+    outputCents: Double,
+    cacheCents: Double?,
+) = CatalogModel(
+    id = id,
+    name = id,
+    input = inputCents,
+    output = outputCents,
+    cache = cacheCents,
+    context = 200_000.0,
+    max = 64_000.0,
+    modalities = listOf("text", "image"),
+    cutoff = null,
+    released = null,
+    displayName = displayName,
+    fullName = "$provider/$id",
+    provider = provider,
+)
+
+private val previewCatalog = listOf(
+    previewCatalogModel("claude-sonnet-4-5", "Claude Sonnet 4.5", "anthropic", 300.0, 1_500.0, 30.0),
+    previewCatalogModel("gpt-5", "GPT-5", "openai", 125.0, 1_000.0, 12.5),
+    previewCatalogModel("gemini-2-5-pro", "Gemini 2.5 Pro", "google", 125.0, 1_000.0, 31.0),
+    previewCatalogModel("kimi-k3", "Kimi K3", "moonshotai", 60.0, 240.0, null),
+)
+
+/** Preview window info: density 1f so pixel bounds read straight through as dp. */
+private fun previewWindowInfo(
+    widthDp: Int,
+    heightDp: Int,
+    fold: FoldFeature? = null,
+): AppWindowInfo {
+    val density = 1f
+    val metrics = AppWindowMetrics(
+        boundsPx = PixelBounds(0, 0, widthDp, heightDp),
+        density = density,
+    )
+    return AppWindowInfo(
+        sizeClass = WindowSizeClass.fromDp(widthDp, heightDp),
+        metrics = metrics,
+        fold = fold,
+        plan = AppLayoutResolver.resolve(widthDp, heightDp, widthDp, heightDp, density, fold),
+    )
+}
+
+private val previewPickerData = AddModelsPickerData(
+    state = AddModelsUiState(),
+    selection = SelectionState(ids = listOf("claude-sonnet-4-5")),
+    selectedModels = previewCatalog.take(1),
+    catalog = previewCatalog,
+    filtered = previewCatalog,
+    status = SelectionStatus.Ready,
+    errorMessage = "",
+    anyFree = true,
+)
+
+private val previewFx = makeFx("USD")
+
+/** Phone portrait: search + strip on top, list scrolls, Done at the bottom. */
+@Preview(name = "Add models — phone portrait", widthDp = 411, heightDp = 842, showBackground = true)
+@Preview(
+    name = "Add models — phone portrait dark",
+    widthDp = 411,
+    heightDp = 842,
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun AddModelsStackedPreview() {
+    TokenCalculatorTheme {
+        AddModelsStacked(
+            data = previewPickerData,
+            windowInfo = previewWindowInfo(411, 842),
+            contentPadding = PaddingValues(),
+            onDone = {},
+            actions = AddModelsActions.None,
+        )
+    }
+}
+
+/** Phone landscape: the short-window header collapse and the full-width Done. */
+@Preview(name = "Add models — phone landscape", widthDp = 914, heightDp = 411, showBackground = true)
+@Preview(
+    name = "Add models — phone landscape dark",
+    widthDp = 914,
+    heightDp = 411,
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun AddModelsTwoPaneLandscapePreview() {
+    val windowInfo = previewWindowInfo(914, 411)
+    // A landscape phone cannot host a details pane (too short), so the screen
+    // must fall back to the modal sheet rather than squeezing one in.
+    check(windowInfo.plan.detailsWidthDp == 0) {
+        "a 914x411 landscape phone must not carry a details pane, got ${windowInfo.plan.detailsWidthDp}"
+    }
+    TokenCalculatorTheme {
+        AddModelsTwoPane(
+            data = previewPickerData,
+            fx = previewFx,
+            priceOverrides = emptyMap(),
+            windowInfo = windowInfo,
+            contentPadding = PaddingValues(),
+            onDone = {},
+            actions = AddModelsActions.None,
+            inlineDetails = false,
+            onCloseDetails = {},
+        )
+    }
+}
+
+/** Unfolded tablet / desktop: list beside an inline details pane. */
+@Preview(name = "Add models — expanded with details", widthDp = 1280, heightDp = 800, showBackground = true)
+@Composable
+private fun AddModelsTwoPaneDetailsPreview() {
+    val windowInfo = previewWindowInfo(1280, 800)
+    check(windowInfo.plan.detailsWidthDp > 0) {
+        "a 1280x800 window must carry a details pane, got ${windowInfo.plan.detailsWidthDp}"
+    }
+    TokenCalculatorTheme {
+        AddModelsTwoPane(
+            data = previewPickerData.copy(
+                state = AddModelsUiState(detailsModelId = "claude-sonnet-4-5"),
+            ),
+            fx = previewFx,
+            priceOverrides = emptyMap(),
+            windowInfo = windowInfo,
+            contentPadding = PaddingValues(),
+            onDone = {},
+            actions = AddModelsActions.withCatalog(previewCatalog),
+            inlineDetails = true,
+            onCloseDetails = {},
+        )
+    }
+}
+
+/** Half-opened foldable: list above the hinge, selection + Done below it. */
+@Preview(name = "Add models — tabletop", widthDp = 700, heightDp = 900, showBackground = true)
+@Composable
+private fun AddModelsTabletopPreview() {
+    val hinge = FoldFeature(
+        bounds = PixelBounds(0, 430, 700, 460),
+        isSeparating = true,
+        orientation = FoldFeature.Orientation.HORIZONTAL,
+        state = FoldFeature.State.HALF_OPENED,
+        occlusionType = FoldFeature.OcclusionType.FULL,
+    )
+    val windowInfo = previewWindowInfo(700, 900, fold = hinge)
+    check(windowInfo.mode == AppLayoutMode.Tabletop) {
+        "a half-opened horizontal fold must resolve to Tabletop, got ${windowInfo.mode}"
+    }
+    TokenCalculatorTheme {
+        AddModelsTabletop(
+            data = previewPickerData,
+            windowInfo = windowInfo,
+            contentPadding = PaddingValues(),
+            onDone = {},
+            actions = AddModelsActions.None,
+        )
+    }
+}
+
+/** First load: the status surface instead of rows. */
+@Preview(name = "Add models — loading", widthDp = 411, heightDp = 842, showBackground = true)
+@Composable
+private fun AddModelsStackedLoadingPreview() {
+    TokenCalculatorTheme {
+        AddModelsStacked(
+            data = previewPickerData.copy(
+                status = SelectionStatus.Loading,
+                catalog = emptyList(),
+                filtered = emptyList(),
+                selectedModels = emptyList(),
+                selection = SelectionState(),
+            ),
+            windowInfo = previewWindowInfo(411, 842),
+            contentPadding = PaddingValues(),
+            onDone = {},
+            actions = AddModelsActions.None,
+        )
     }
 }

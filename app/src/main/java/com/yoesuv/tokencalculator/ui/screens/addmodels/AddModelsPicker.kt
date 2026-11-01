@@ -27,6 +27,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -231,8 +235,23 @@ fun SelectedModelsStrip(
     onRemove: (String) -> Unit,
     onAddFirstAvailable: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     Column(modifier = modifier) {
+        if (compact) {
+            // Short windows: the eyebrow, the progress dots, and the chips
+            // share one row. A 411 dp landscape phone cannot spare a whole
+            // text line for the "SELECTED" label, and the chips already read
+            // as the selection.
+            SelectedModelsCompactRow(
+                selectedModels = selectedModels,
+                maxSelected = maxSelected,
+                canAdd = canAdd,
+                onRemove = onRemove,
+                onAddFirstAvailable = onAddFirstAvailable,
+            )
+            return@Column
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -268,6 +287,73 @@ fun SelectedModelsStrip(
                 )
             }
         }
+    }
+}
+
+/**
+ * The row of model chips shared by [SelectedModelChip] and [EmptySlotChip],
+ * used by the strip and the compact header.
+ */
+@Composable
+private fun SelectionChipRow(
+    selectedModels: List<CatalogModel>,
+    maxSelected: Int,
+    canAdd: Boolean,
+    onRemove: (String) -> Unit,
+    onAddFirstAvailable: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        selectedModels.forEach { model ->
+            SelectedModelChip(
+                model = model,
+                onRemove = { onRemove(model.id) },
+            )
+        }
+        repeat((maxSelected - selectedModels.size).coerceAtLeast(0)) {
+            EmptySlotChip(
+                enabled = canAdd,
+                onClick = onAddFirstAvailable,
+            )
+        }
+    }
+}
+
+/**
+ * Short-window variant of [SelectedModelsStrip]: one row, no "SELECTED"
+ * eyebrow above the chips.
+ *
+ * The selected count still has to stay visible (Part 08), so the progress
+ * dots ride along at the end of the row instead of on a line of their own.
+ */
+@Composable
+private fun SelectedModelsCompactRow(
+    selectedModels: List<CatalogModel>,
+    maxSelected: Int,
+    canAdd: Boolean,
+    onRemove: (String) -> Unit,
+    onAddFirstAvailable: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SelectionChipRow(
+            selectedModels = selectedModels,
+            maxSelected = maxSelected,
+            canAdd = canAdd,
+            onRemove = onRemove,
+            onAddFirstAvailable = onAddFirstAvailable,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        SelectionProgress(
+            selectedCount = selectedModels.size,
+            maxSelected = maxSelected,
+        )
     }
 }
 
@@ -501,6 +587,12 @@ private fun groupByProvider(models: List<CatalogModel>): List<ProviderGroup> {
 /**
  * The picker list: provider sections with sticky headers, and distinct
  * loading / error / no-match / empty-catalog states (Part 04).
+ *
+ * @param columns how many card columns the rows are laid out in. A single
+ *   column keeps the provider sections as sticky headers (LazyColumn); more
+ *   than one switches to a grid, where each provider header spans a full row.
+ *   Sticky headers are not supported by LazyVerticalGrid, so wide layouts trade
+ *   the pinned header for a second column.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -515,6 +607,7 @@ fun ModelPickerList(
     onOpenDetails: (String) -> Unit,
     onQuery: String,
     modifier: Modifier = Modifier,
+    columns: Int = 1,
 ) {
     when {
         status == SelectionStatus.Loading -> PickerLoading(modifier)
@@ -545,25 +638,55 @@ fun ModelPickerList(
         )
         else -> {
             val groups = remember(filtered) { groupByProvider(filtered) }
-            LazyColumn(
-                modifier = modifier,
-                contentPadding = PaddingValues(bottom = 12.dp),
-            ) {
-                groups.forEach { group ->
-                    stickyHeader(key = "header-${group.provider}") {
-                        ProviderSectionHeader(
-                            provider = group.provider,
-                            count = group.models.size,
-                        )
+            if (columns <= 1) {
+                LazyColumn(
+                    modifier = modifier,
+                    contentPadding = PaddingValues(bottom = 12.dp),
+                ) {
+                    groups.forEach { group ->
+                        stickyHeader(key = "header-${group.provider}") {
+                            ProviderSectionHeader(
+                                provider = group.provider,
+                                count = group.models.size,
+                            )
+                        }
+                        items(group.models, key = { it.id }) { model ->
+                            ModelRow(
+                                model = model,
+                                selected = model.id in selectedIds,
+                                onToggle = { onToggle(model.id) },
+                                onOpenDetails = { onOpenDetails(model.id) },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
                     }
-                    items(group.models, key = { it.id }) { model ->
-                        ModelRow(
-                            model = model,
-                            selected = model.id in selectedIds,
-                            onToggle = { onToggle(model.id) },
-                            onOpenDetails = { onOpenDetails(model.id) },
-                            modifier = Modifier.animateItem(),
-                        )
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columns),
+                    modifier = modifier,
+                    contentPadding = PaddingValues(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    groups.forEach { group ->
+                        item(
+                            key = "header-${group.provider}",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            ProviderSectionHeader(
+                                provider = group.provider,
+                                count = group.models.size,
+                            )
+                        }
+                        items(group.models, key = { it.id }) { model ->
+                            ModelRow(
+                                model = model,
+                                selected = model.id in selectedIds,
+                                onToggle = { onToggle(model.id) },
+                                onOpenDetails = { onOpenDetails(model.id) },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
                     }
                 }
             }
@@ -896,6 +1019,11 @@ private fun PickerLoading(modifier: Modifier = Modifier) {
 /**
  * The bottom action bar: a hairline, then the solid Done button that reports
  * the running count.
+ *
+ * @param compact lays the button out as a centred, content-width pill instead
+ *   of a full-width block. A short landscape window has width to spare but no
+ *   height, so a 48 dp-tall bar gains nothing from stretching edge to edge, and
+ *   the wide block reads as a page footer rather than an action.
  */
 @Composable
 fun PickerActionBar(
@@ -903,6 +1031,7 @@ fun PickerActionBar(
     maxSelected: Int,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -911,11 +1040,14 @@ fun PickerActionBar(
         Column {
             HorizontalDivider(color = MaterialTheme.colorScheme.subtleBorder)
             Box(
-                modifier = Modifier.padding(horizontal = Gutter, vertical = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Gutter, vertical = 12.dp),
+                contentAlignment = if (compact) Alignment.Center else Alignment.CenterStart,
             ) {
                 CtaButton(
                     onClick = onDone,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = if (compact) Modifier else Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         text = stringResource(

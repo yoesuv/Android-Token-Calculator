@@ -19,12 +19,16 @@ enum class AppLayoutMode { Stacked, TwoPane, Tabletop }
  * @param splitDp for [AppLayoutMode.TwoPane]: x of the pane split in dp,
  *   aligned to a fully occluding vertical hinge when one is present, otherwise
  *   [AppLayoutResolver.controlsPaneWidthDp] of the window width.
+ * @param detailsWidthDp for [AppLayoutMode.TwoPane]: width of the trailing
+ *   details pane in dp, or 0 when no details pane is shown. Always leaves at
+ *   least [AppLayoutResolver.MIN_PANE_WIDTH_DP] for the list.
  * @param tableSplitDp for [AppLayoutMode.Tabletop]: y of the upper/lower panel
  *   split in dp (the hinge line).
  */
 data class AppLayoutPlan(
     val mode: AppLayoutMode,
     val splitDp: Int = 0,
+    val detailsWidthDp: Int = 0,
     val tableSplitDp: Int = 0,
 )
 
@@ -60,6 +64,25 @@ object AppLayoutResolver {
     /** Minimum usable height per tabletop panel. */
     const val MIN_TABLETOP_PANEL_DP = 240
 
+    /**
+     * Minimum width of a details pane (Part 08 landscape: "open model details
+     * as a modal bottom sheet instead of forcing a cramped side pane"). Below
+     * this the pane is dropped and the sheet is used instead.
+     */
+    const val MIN_DETAILS_WIDTH_DP = 300
+
+    /**
+     * Shortest details pane that is usable, in dp.
+     *
+     * A landscape phone is wide but short: at 914x411 dp the picker header
+     * (search + strip + app bar) already takes ~200 dp, so a side pane would
+     * be ~150 dp tall — enough for a name and nothing else. Part 08 says to use
+     * a modal sheet rather than "forcing a cramped side pane", and the pane is
+     * the same [ModelDetailsContent] the sheet shows, so the sheet is strictly
+     * better whenever the content cannot fit. Width alone is not the test.
+     */
+    const val MIN_DETAILS_HEIGHT_DP = 420
+
     /** Share of the width the controls pane gets in a short (landscape) window. */
     const val CONTROLS_PANE_FRACTION = 0.36f
 
@@ -82,6 +105,15 @@ object AppLayoutResolver {
         val preferred = (widthDp * CONTROLS_PANE_FRACTION).toInt()
         return preferred.coerceIn(MIN_PANE_WIDTH_DP, MAX_CONTROLS_PANE_WIDTH_DP)
     }
+
+    /**
+     * Vertical space the picker header occupies above the panes, in dp.
+     *
+     * Only used to decide whether a details pane is tall enough to be worth
+     * showing; it is an estimate, not a measurement, so it errs high. Short
+     * windows use the compact header (single-row selection strip).
+     */
+    private fun headerEstimateDp(shortWindow: Boolean): Int = if (shortWindow) 200 else 260
 
     fun resolve(
         widthDp: Int,
@@ -128,7 +160,41 @@ object AppLayoutResolver {
                 split
             }
             if (safeSplit >= MIN_PANE_WIDTH_DP && widthDp - safeSplit >= MIN_PANE_WIDTH_DP) {
-                return AppLayoutPlan(AppLayoutMode.TwoPane, splitDp = safeSplit)
+                // Details pane: the calculator's controls-pane width, because it
+                // is the same kind of content (a short, dense form) and reusing
+                // it keeps one pane rhythm across the app.
+                //
+                // The pane may only exist if the list keeps a readable width
+                // beside it; when it cannot, the width is 0 and the screen falls
+                // back to the details sheet (Part 08: "open model details as a
+                // modal bottom sheet instead of forcing a cramped side pane").
+                // Clamping to MIN_DETAILS_WIDTH_DP *before* this check would be
+                // wrong: it would reserve the pane and then squeeze the list to
+                // nothing at a 600 dp window.
+                // The pane must be tall enough for the details content; the
+                // picker header above it has already taken its share.
+                val roomForDetails = widthDp - safeSplit - MIN_PANE_WIDTH_DP
+                val paneHeightDp = heightDp - headerEstimateDp(shortWindow)
+                val detailsWidthDp = if (
+                    roomForDetails >= MIN_DETAILS_WIDTH_DP && paneHeightDp >= MIN_DETAILS_HEIGHT_DP
+                ) {
+                    // A fully occluding hinge owns the boundary: the details
+                    // pane starts exactly at the hinge, so the list can never
+                    // straddle it. Without a hinge the pane is the comfortable
+                    // form width, clamped to keep the list readable.
+                    if (hingeSplitDp != null) {
+                        widthDp - safeSplit
+                    } else {
+                        controlsPaneWidthDp(widthDp).coerceIn(MIN_DETAILS_WIDTH_DP, roomForDetails)
+                    }
+                } else {
+                    0
+                }
+                return AppLayoutPlan(
+                    mode = AppLayoutMode.TwoPane,
+                    splitDp = safeSplit,
+                    detailsWidthDp = detailsWidthDp,
+                )
             }
         }
 
