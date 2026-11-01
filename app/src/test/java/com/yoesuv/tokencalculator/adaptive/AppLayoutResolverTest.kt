@@ -120,4 +120,49 @@ class AppLayoutResolverTest {
         assertEquals(AppLayoutMode.TwoPane, plan.mode)
         assertEquals(640, plan.splitDp)
     }
+
+    @Test
+    fun `landscape phone - narrow controls pane so the grid keeps two columns`() {
+        // 842x393 dp landscape phone (Part 06 asks for "usually two columns"):
+        // at a half split each pane is 421 dp and the grid would still fit only
+        // one 260 dp card. The controls pane narrows to 36% (303 dp) so the grid
+        // keeps 539 dp -> two columns.
+        val plan = AppLayoutResolver.resolve(842, 393, 1684, 786, 2f, null)
+        assertEquals(AppLayoutMode.TwoPane, plan.mode)
+        assertEquals(303, plan.splitDp)
+    }
+
+    @Test
+    fun `landscape phone keeps the narrow split instead of falling back to stacked`() {
+        // 640 dp wide landscape: 36% would be 230 dp for the controls pane, so
+        // the MIN_PANE_WIDTH_DP clamp (280) wins and both panes stay usable.
+        val plan = AppLayoutResolver.resolve(640, 360, 1280, 720, 2f, null)
+        assertEquals(AppLayoutMode.TwoPane, plan.mode)
+        assertEquals(280, plan.splitDp)
+    }
+
+    @Test
+    fun `landscape tablet caps the controls pane at 360 dp`() {
+        // Expanded landscape: 36% of 1280 = 460 dp, capped at 360 so the grid
+        // gets the rest for three columns.
+        val plan = AppLayoutResolver.resolve(1280, 420, 2560, 840, 2f, null)
+        assertEquals(AppLayoutMode.TwoPane, plan.mode)
+        assertEquals(360, plan.splitDp)
+    }
+
+    @Test
+    fun `tall windows keep the half split`() {
+        // Unfolded 1280x800 dp: height is Medium, so the wide controls pane the
+        // portrait-unfolded layout already used is unchanged.
+        val plan = AppLayoutResolver.resolve(1280, 800, 2560, 1600, 2f, null)
+        assertEquals(AppLayoutMode.TwoPane, plan.mode)
+        assertEquals(640, plan.splitDp)
+    }
+
+    @Test
+    fun `controls pane width stays inside its bounds`() {
+        assertEquals(280, AppLayoutResolver.controlsPaneWidthDp(400))
+        assertEquals(300, AppLayoutResolver.controlsPaneWidthDp(834))
+        assertEquals(360, AppLayoutResolver.controlsPaneWidthDp(1600))
+    }
 }

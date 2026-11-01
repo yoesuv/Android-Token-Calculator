@@ -49,6 +49,14 @@ data class AppWindowInfo(
     val isStacked: Boolean get() = plan.mode == AppLayoutMode.Stacked
     val isTwoPane: Boolean get() = plan.mode == AppLayoutMode.TwoPane
     val isTabletop: Boolean get() = plan.mode == AppLayoutMode.Tabletop
+
+    /**
+     * Height-Compact window: a phone held in landscape, or a narrow window
+     * split sideways. There are ~390 dp of height in total, so the stacked
+     * phone layout's tall hero and cards must shrink or the content cannot be
+     * reached without hiding most of the screen behind scrolling.
+     */
+    val isShortWindow: Boolean get() = sizeClass.heightSizeClass == HeightSizeClass.Compact
 }
 
 private fun Context.activityOrNull(): Activity? {

@@ -1,5 +1,6 @@
 package com.yoesuv.tokencalculator.ui.screens.calculator
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -67,13 +71,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.yoesuv.tokencalculator.R
 import com.yoesuv.tokencalculator.adaptive.AppLayoutMode
+import com.yoesuv.tokencalculator.adaptive.AppLayoutResolver
 import com.yoesuv.tokencalculator.adaptive.AppWindowInfo
+import com.yoesuv.tokencalculator.adaptive.AppWindowMetrics
+import com.yoesuv.tokencalculator.adaptive.FoldFeature
+import com.yoesuv.tokencalculator.adaptive.PixelBounds
+import com.yoesuv.tokencalculator.adaptive.WindowSizeClass
 import com.yoesuv.tokencalculator.data.CurrencyPreferenceStore
 import com.yoesuv.tokencalculator.data.ExchangeRateStore
 import com.yoesuv.tokencalculator.domain.CatalogContract
@@ -100,6 +111,7 @@ import com.yoesuv.tokencalculator.ui.theme.ctaForeground
 import com.yoesuv.tokencalculator.ui.theme.coolFg
 import com.yoesuv.tokencalculator.ui.theme.subtleForeground
 import com.yoesuv.tokencalculator.ui.theme.subtleSurface
+import com.yoesuv.tokencalculator.ui.theme.TokenCalculatorTheme
 import kotlinx.coroutines.flow.first
 
 /**
@@ -170,6 +182,9 @@ fun CalculatorScreen(
         coverageShares = comparisonShares(selectedModels, balanceUsd, state.usageMix),
     )
 
+    // Layout hosts take no ViewModel so they can be rendered in @Preview.
+    val layoutActions = remember(viewModel) { viewModel.asActions() }
+
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
@@ -200,7 +215,7 @@ fun CalculatorScreen(
                 catalogError = catalogError,
                 windowInfo = windowInfo,
                 contentPadding = insets,
-                viewModel = viewModel,
+                actions = layoutActions,
                 onOpenAddModels = onOpenAddModels,
             )
             AppLayoutMode.Tabletop -> CalculatorTabletop(
@@ -211,7 +226,7 @@ fun CalculatorScreen(
                 catalogError = catalogError,
                 windowInfo = windowInfo,
                 contentPadding = insets,
-                viewModel = viewModel,
+                actions = layoutActions,
                 onOpenAddModels = onOpenAddModels,
             )
             AppLayoutMode.Stacked -> CalculatorStacked(
@@ -220,8 +235,9 @@ fun CalculatorScreen(
                 cardEnv = cardEnv,
                 catalogStatus = catalogStatus,
                 catalogError = catalogError,
+                windowInfo = windowInfo,
                 contentPadding = insets,
-                viewModel = viewModel,
+                actions = layoutActions,
             )
         }
     }
@@ -306,6 +322,10 @@ fun CalculatorScreen(
 //             pane, comparison grid on the right with adaptive columns.
 //  - Tabletop (half-opened horizontal hinge): comparison list above the hinge,
 //             hero + Add below it (the lower panel scrolls on short screens).
+//
+// Every mode applies the horizontal safe-drawing insets itself: in landscape
+// the navigation bar sits on a *side* edge, so a layout that only reads the
+// vertical insets draws its last column (and the card's remove button) under it.
 // ---------------------------------------------------------------------------
 
 /** Readable max width of the single column on wide windows that are not two-pane. */
@@ -317,6 +337,59 @@ private val FabClearance = 96.dp
 /** Min width of one comparison card in the two-pane grid; more columns appear as the pane widens. */
 private val ComparisonCardMinWidth = 260.dp
 
+/**
+ * Narrower card minimum for height-Compact windows (phone landscape). A
+ * landscape phone only has ~510 dp for the grid once the controls pane is
+ * narrowed, so the 260 dp minimum would still yield a single column and break
+ * Part 06's "usually two columns on a phone". [ModelCard] switches to its own
+ * compact metrics below [ComparisonCardMinWidth], so a 240 dp card still keeps
+ * every price and the remove target.
+ */
+private val ComparisonCardMinWidthShort = 232.dp
+
+/** Gutter used inside a pane. */
+private val PaneGutter = 20.dp
+
+/** Gutter of the comparison grid (the controls pane already supplies its own). */
+private val GridStartGutter = 8.dp
+
+/** Start/end safe-drawing inset of the window (landscape navigation bar, cutout). */
+@Composable
+private fun PaddingValues.horizontalInsets(): Pair<Dp, Dp> {
+    val layoutDirection = LocalLayoutDirection.current
+    return calculateStartPadding(layoutDirection) to calculateEndPadding(layoutDirection)
+}
+
+/**
+ * The screen intents a layout host can raise. The real screen passes the
+ * ViewModel's methods ([CalculatorViewModelActions]); previews pass no-ops, so
+ * every layout renders in @Preview without a ViewModel, a store, or Android
+ * runtime state.
+ */
+private class CalculatorActions(
+    val onBalanceChange: (String) -> Unit,
+    val onBalanceFocusChanged: (Boolean) -> Unit,
+    val onEditMix: () -> Unit,
+    val onRetry: () -> Unit,
+    val onOpenModelDetails: (String) -> Unit,
+    val onRemoveModel: (String) -> Unit,
+) {
+    companion object {
+        /** Preview seam: every action does nothing. */
+        val None = CalculatorActions({}, {}, {}, {}, {}, {})
+    }
+}
+
+/** Binds the ViewModel intents used by the layouts to a [CalculatorActions]. */
+private fun CalculatorViewModel.asActions() = CalculatorActions(
+    onBalanceChange = ::onBalanceTextChanged,
+    onBalanceFocusChanged = ::onBalanceFocusChanged,
+    onEditMix = ::onOpenUsageSheet,
+    onRetry = ::onRetry,
+    onOpenModelDetails = ::onOpenModelDetails,
+    onRemoveModel = ::onRemoveModel,
+)
+
 @Composable
 private fun CalculatorStacked(
     state: CalculatorUiState,
@@ -324,17 +397,19 @@ private fun CalculatorStacked(
     cardEnv: ModelCardEnv,
     catalogStatus: SelectionStatus,
     catalogError: String,
+    windowInfo: AppWindowInfo,
     contentPadding: PaddingValues,
-    viewModel: CalculatorViewModel,
+    actions: CalculatorActions,
 ) {
+    val (insetStart, insetEnd) = contentPadding.horizontalInsets()
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = SingleColumnMaxWidth),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
+                start = insetStart + 16.dp,
+                end = insetEnd + 16.dp,
                 top = contentPadding.calculateTopPadding() + 8.dp,
                 bottom = contentPadding.calculateBottomPadding(),
             ),
@@ -343,13 +418,14 @@ private fun CalculatorStacked(
             item {
                 BalanceHeroCard(
                     state = state,
-                    onBalanceChange = viewModel::onBalanceTextChanged,
-                    onBalanceFocusChanged = viewModel::onBalanceFocusChanged,
-                    onEditMix = viewModel::onOpenUsageSheet,
+                    onBalanceChange = actions.onBalanceChange,
+                    onBalanceFocusChanged = actions.onBalanceFocusChanged,
+                    onEditMix = actions.onEditMix,
+                    compact = windowInfo.isShortWindow,
                 )
             }
             item { CompareHeader(selectedCount = selectedModels.size) }
-            item { CatalogStatus(catalogStatus, catalogError, onRetry = viewModel::onRetry) }
+            item { CatalogStatus(catalogStatus, catalogError, onRetry = actions.onRetry) }
             if (selectedModels.isEmpty() && catalogStatus != SelectionStatus.Loading) {
                 item { EmptySelection() }
             }
@@ -357,8 +433,9 @@ private fun CalculatorStacked(
                 ModelCard(
                     model = model,
                     env = cardEnv,
-                    onOpenDetails = { viewModel.onOpenModelDetails(model.id) },
-                    onRemove = { viewModel.onRemoveModel(model.id) },
+                    onOpenDetails = { actions.onOpenModelDetails(model.id) },
+                    onRemove = { actions.onRemoveModel(model.id) },
+                    compact = windowInfo.isShortWindow,
                 )
             }
             item { Spacer(Modifier.height(FabClearance)) }
@@ -375,42 +452,56 @@ private fun CalculatorTwoPane(
     catalogError: String,
     windowInfo: AppWindowInfo,
     contentPadding: PaddingValues,
-    viewModel: CalculatorViewModel,
+    actions: CalculatorActions,
     onOpenAddModels: () -> Unit,
 ) {
+    val (insetStart, insetEnd) = contentPadding.horizontalInsets()
+    val compact = windowInfo.isShortWindow
     Row(modifier = Modifier.fillMaxSize()) {
+        // Controls pane: the hero scrolls (a landscape phone is only ~360 dp
+        // tall, far less than the hero card), but Add model stays pinned to the
+        // bottom of the pane so it is never below the fold and never covered.
         Column(
             modifier = Modifier
                 .width(windowInfo.plan.splitDp.dp)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    start = 20.dp,
-                    end = 20.dp,
-                    top = contentPadding.calculateTopPadding() + 8.dp,
-                    bottom = contentPadding.calculateBottomPadding() + 16.dp,
-                ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .fillMaxHeight()
+                .padding(start = insetStart + PaneGutter, end = PaneGutter),
         ) {
-            BalanceHeroCard(
-                state = state,
-                onBalanceChange = viewModel::onBalanceTextChanged,
-                onBalanceFocusChanged = viewModel::onBalanceFocusChanged,
-                onEditMix = viewModel::onOpenUsageSheet,
-            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = contentPadding.calculateTopPadding() + 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                BalanceHeroCard(
+                    state = state,
+                    onBalanceChange = actions.onBalanceChange,
+                    onBalanceFocusChanged = actions.onBalanceFocusChanged,
+                    onEditMix = actions.onEditMix,
+                    compact = compact,
+                )
+            }
             AddModelButton(
                 selectedCount = selectedModels.size,
                 onClick = onOpenAddModels,
+                modifier = Modifier.padding(
+                    top = 8.dp,
+                    bottom = contentPadding.calculateBottomPadding() + 12.dp,
+                ),
             )
         }
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = ComparisonCardMinWidth),
+            columns = GridCells.Adaptive(
+                minSize = if (compact) ComparisonCardMinWidthShort else ComparisonCardMinWidth,
+            ),
             modifier = Modifier
                 .weight(1f)
-                .fillMaxSize(),
+                .fillMaxHeight(),
             contentPadding = PaddingValues(
-                start = 8.dp,
-                end = 20.dp,
+                start = GridStartGutter,
+                end = insetEnd + PaneGutter,
                 top = contentPadding.calculateTopPadding() + 8.dp,
                 bottom = contentPadding.calculateBottomPadding() + 20.dp,
             ),
@@ -421,7 +512,7 @@ private fun CalculatorTwoPane(
                 CompareHeader(selectedCount = selectedModels.size)
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                CatalogStatus(catalogStatus, catalogError, onRetry = viewModel::onRetry)
+                CatalogStatus(catalogStatus, catalogError, onRetry = actions.onRetry)
             }
             if (selectedModels.isEmpty() && catalogStatus != SelectionStatus.Loading) {
                 item(span = { GridItemSpan(maxLineSpan) }) { EmptySelection() }
@@ -430,8 +521,9 @@ private fun CalculatorTwoPane(
                 ModelCard(
                     model = model,
                     env = cardEnv,
-                    onOpenDetails = { viewModel.onOpenModelDetails(model.id) },
-                    onRemove = { viewModel.onRemoveModel(model.id) },
+                    onOpenDetails = { actions.onOpenModelDetails(model.id) },
+                    onRemove = { actions.onRemoveModel(model.id) },
+                    compact = compact,
                 )
             }
         }
@@ -447,9 +539,11 @@ private fun CalculatorTabletop(
     catalogError: String,
     windowInfo: AppWindowInfo,
     contentPadding: PaddingValues,
-    viewModel: CalculatorViewModel,
+    actions: CalculatorActions,
     onOpenAddModels: () -> Unit,
 ) {
+    val (insetStart, insetEnd) = contentPadding.horizontalInsets()
+    val compact = windowInfo.isShortWindow
     Column(modifier = Modifier.fillMaxSize()) {
         // Upper panel (above the hinge): comparison only, nothing focusable across the hinge.
         LazyColumn(
@@ -457,15 +551,15 @@ private fun CalculatorTabletop(
                 .fillMaxWidth()
                 .height(windowInfo.plan.tableSplitDp.dp),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
+                start = insetStart + 16.dp,
+                end = insetEnd + 16.dp,
                 top = contentPadding.calculateTopPadding() + 8.dp,
                 bottom = 8.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { CompareHeader(selectedCount = selectedModels.size) }
-            item { CatalogStatus(catalogStatus, catalogError, onRetry = viewModel::onRetry) }
+            item { CatalogStatus(catalogStatus, catalogError, onRetry = actions.onRetry) }
             if (selectedModels.isEmpty() && catalogStatus != SelectionStatus.Loading) {
                 item { EmptySelection() }
             }
@@ -473,8 +567,9 @@ private fun CalculatorTabletop(
                 ModelCard(
                     model = model,
                     env = cardEnv,
-                    onOpenDetails = { viewModel.onOpenModelDetails(model.id) },
-                    onRemove = { viewModel.onRemoveModel(model.id) },
+                    onOpenDetails = { actions.onOpenModelDetails(model.id) },
+                    onRemove = { actions.onRemoveModel(model.id) },
+                    compact = compact,
                 )
             }
         }
@@ -485,8 +580,8 @@ private fun CalculatorTabletop(
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(
-                    start = 16.dp,
-                    end = 16.dp,
+                    start = insetStart + 16.dp,
+                    end = insetEnd + 16.dp,
                     top = 12.dp,
                     bottom = contentPadding.calculateBottomPadding() + 12.dp,
                 ),
@@ -494,9 +589,10 @@ private fun CalculatorTabletop(
         ) {
             BalanceHeroCard(
                 state = state,
-                onBalanceChange = viewModel::onBalanceTextChanged,
-                onBalanceFocusChanged = viewModel::onBalanceFocusChanged,
-                onEditMix = viewModel::onOpenUsageSheet,
+                onBalanceChange = actions.onBalanceChange,
+                onBalanceFocusChanged = actions.onBalanceFocusChanged,
+                onEditMix = actions.onEditMix,
+                compact = compact,
             )
             AddModelButton(
                 selectedCount = selectedModels.size,
@@ -522,9 +618,16 @@ private fun BalanceHeroCard(
     onBalanceChange: (String) -> Unit,
     onBalanceFocusChanged: (Boolean) -> Unit,
     onEditMix: () -> Unit,
+    compact: Boolean = false,
 ) {
     val config = currencyConfig(state.currency)
-    val heroStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold)
+    // A height-Compact window has ~390 dp in total; keeping the 28 sp balance
+    // field plus 20 dp insets would push the usage mix out of the pane.
+    val heroStyle = if (compact) {
+        MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
+    } else {
+        MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold)
+    }
     val shape = RoundedCornerShape(20.dp)
     ElevatedCard(
         modifier = Modifier
@@ -535,7 +638,7 @@ private fun BalanceHeroCard(
         colors = elevatedCardColors(),
         elevation = sectionCardElevation(),
     ) {
-        Column(Modifier.padding(20.dp)) {
+        Column(Modifier.padding(if (compact) 14.dp else 20.dp)) {
             OutlinedTextField(
                 value = state.balanceInputText,
                 onValueChange = onBalanceChange,
@@ -555,7 +658,7 @@ private fun BalanceHeroCard(
                 stringResource(R.string.balance_help),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = Modifier.padding(top = if (compact) 4.dp else 8.dp),
             )
             if (state.isBalanceOutOfRange) {
                 Text(
@@ -568,7 +671,7 @@ private fun BalanceHeroCard(
                         .semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+            HorizontalDivider(modifier = Modifier.padding(vertical = if (compact) 10.dp else 16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(R.string.usage_mix_label),
@@ -579,7 +682,7 @@ private fun BalanceHeroCard(
                 TextButton(onClick = onEditMix) { Text(stringResource(R.string.edit)) }
             }
             UsageMixBar(mix = state.usageMix, modifier = Modifier.padding(top = 4.dp))
-            UsageLegend(mix = state.usageMix, modifier = Modifier.padding(top = 10.dp))
+            UsageLegend(mix = state.usageMix, modifier = Modifier.padding(top = if (compact) 6.dp else 10.dp))
         }
     }
 }
@@ -719,9 +822,13 @@ private fun AddModelFab(selectedCount: Int, onClick: () -> Unit) {
 
 /** Two-pane and tabletop: inline Add model in the controls panel. */
 @Composable
-private fun AddModelButton(selectedCount: Int, onClick: () -> Unit) {
+private fun AddModelButton(
+    selectedCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val atLimit = selectedCount >= CatalogContract.MAX_SELECTED
-    Column {
+    Column(modifier = modifier) {
         OutlinedButton(
             onClick = onClick,
             enabled = !atLimit,
@@ -743,6 +850,220 @@ private fun AddModelButton(selectedCount: Int, onClick: () -> Unit) {
                     .padding(horizontal = 20.dp, vertical = 4.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite },
             )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Previews — one per form factor and layout mode
+//
+// Previews render the layout host directly (not CalculatorScreen) because the
+// screen needs a DataStore-backed ViewModel and the shared selection store.
+// The hosts take [CalculatorActions], so each one composes with the same
+// state/shape the device passes, at the same width the resolver would see.
+// ---------------------------------------------------------------------------
+
+/** Preview-only catalog row: $3.00 in / $15.00 out / $0.30 cache per 1M tokens. */
+private fun previewModel(
+    id: String,
+    displayName: String,
+    provider: String,
+    inputCents: Double,
+    outputCents: Double,
+    cacheCents: Double?,
+): CatalogModel = CatalogModel(
+    id = id,
+    name = id,
+    input = inputCents,
+    output = outputCents,
+    cache = cacheCents,
+    context = 200_000.0,
+    max = 64_000.0,
+    modalities = listOf("text", "image"),
+    cutoff = null,
+    released = null,
+    displayName = displayName,
+    fullName = "$provider/$id",
+    provider = provider,
+)
+
+private val previewModels = listOf(
+    previewModel("claude-sonnet-4-5", "Claude Sonnet 4.5", "anthropic", 300.0, 1_500.0, 30.0),
+    previewModel("gpt-5", "GPT-5", "openai", 125.0, 1_000.0, 12.5),
+    previewModel("gemini-2-5-pro", "Gemini 2.5 Pro", "google", 125.0, 1_000.0, 31.0),
+)
+
+private val previewState = CalculatorUiState(currency = "USD", balanceInput = "25.00")
+
+/** Window info for a preview: same resolver the device runs, so the plan matches. */
+private fun previewWindowInfo(
+    widthDp: Int,
+    heightDp: Int,
+    fold: FoldFeature? = null,
+): AppWindowInfo {
+    // Density 1f: fold bounds and window bounds are expressed in the same unit,
+    // so a preview's pixel bounds read straight through as dp.
+    val density = 1f
+    val metrics = AppWindowMetrics(
+        boundsPx = PixelBounds(0, 0, widthDp, heightDp),
+        density = density,
+    )
+    return AppWindowInfo(
+        sizeClass = WindowSizeClass.fromDp(widthDp, heightDp),
+        metrics = metrics,
+        fold = fold,
+        plan = AppLayoutResolver.resolve(widthDp, heightDp, widthDp, heightDp, density, fold),
+    )
+}
+
+private fun previewCardEnv(models: List<CatalogModel>): ModelCardEnv {
+    val fx = makeFx(previewState.currency)
+    val balanceUsd = previewState.balanceNumber / ratePerUSD(fx)
+    return ModelCardEnv(
+        fx = fx,
+        balanceUsd = balanceUsd,
+        usageMix = previewState.usageMix,
+        coverageShares = comparisonShares(models, balanceUsd, previewState.usageMix),
+    )
+}
+
+/** Phone portrait at the emulator's own size: the Stacked layout with its FAB. */
+@Preview(name = "Calculator — phone portrait", widthDp = 411, heightDp = 842, showBackground = true)
+@Preview(
+    name = "Calculator — phone portrait dark",
+    widthDp = 411,
+    heightDp = 842,
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun CalculatorStackedPreview() {
+    val models = previewModels
+    val cardEnv = previewCardEnv(models)
+    TokenCalculatorTheme {
+        Box {
+            CalculatorStacked(
+                state = previewState,
+                selectedModels = models,
+                cardEnv = cardEnv,
+                catalogStatus = SelectionStatus.Ready,
+                catalogError = "",
+                windowInfo = previewWindowInfo(411, 842),
+                contentPadding = PaddingValues(),
+                actions = CalculatorActions.None,
+            )
+            AddModelFab(selectedCount = models.size, onClick = {})
+        }
+    }
+}
+
+/** Phone landscape: the case this layout work exists for — two card columns, Add model pinned. */
+@Preview(name = "Calculator — phone landscape", widthDp = 842, heightDp = 393, showBackground = true)
+@Preview(
+    name = "Calculator — phone landscape dark",
+    widthDp = 842,
+    heightDp = 393,
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun CalculatorTwoPaneLandscapePreview() {
+    val models = previewModels.take(2)
+    val cardEnv = previewCardEnv(models)
+    val windowInfo = previewWindowInfo(842, 393)
+    // The landscape fix is the whole point of this preview: if the resolver
+    // ever stops choosing TwoPane here, the preview must say so instead of
+    // quietly rendering an empty right-hand pane.
+    check(windowInfo.mode == AppLayoutMode.TwoPane) {
+        "landscape phone must resolve to TwoPane, got ${windowInfo.mode}"
+    }
+    TokenCalculatorTheme {
+        CalculatorTwoPane(
+            state = previewState,
+            selectedModels = models,
+            cardEnv = cardEnv,
+            catalogStatus = SelectionStatus.Ready,
+            catalogError = "",
+            windowInfo = windowInfo,
+            contentPadding = PaddingValues(),
+            actions = CalculatorActions.None,
+            onOpenAddModels = {},
+        )
+    }
+}
+
+/** Unfolded / tablet in portrait: same two panes, taller, so the controls pane is wider. */
+@Preview(name = "Calculator — tablet portrait", widthDp = 840, heightDp = 1180, showBackground = true)
+@Composable
+private fun CalculatorTwoPanePortraitPreview() {
+    val models = previewModels
+    val cardEnv = previewCardEnv(models)
+    TokenCalculatorTheme {
+        CalculatorTwoPane(
+            state = previewState,
+            selectedModels = models,
+            cardEnv = cardEnv,
+            catalogStatus = SelectionStatus.Ready,
+            catalogError = "",
+            windowInfo = previewWindowInfo(840, 1180),
+            contentPadding = PaddingValues(),
+            actions = CalculatorActions.None,
+            onOpenAddModels = {},
+        )
+    }
+}
+
+/** Half-opened foldable in tabletop: comparison above the hinge, controls below it. */
+@Preview(name = "Calculator — tabletop", widthDp = 700, heightDp = 900, showBackground = true)
+@Composable
+private fun CalculatorTabletopPreview() {
+    val models = previewModels.take(2)
+    val cardEnv = previewCardEnv(models)
+    // A separating, half-opened horizontal fold is exactly what the resolver
+    // turns into a Tabletop plan, so the preview exercises that path.
+    val hinge = FoldFeature(
+        bounds = PixelBounds(0, 430, 700, 460),
+        isSeparating = true,
+        orientation = FoldFeature.Orientation.HORIZONTAL,
+        state = FoldFeature.State.HALF_OPENED,
+        occlusionType = FoldFeature.OcclusionType.FULL,
+    )
+    val windowInfo = previewWindowInfo(700, 900, fold = hinge)
+    check(windowInfo.mode == AppLayoutMode.Tabletop) {
+        "a half-opened horizontal fold must resolve to Tabletop, got ${windowInfo.mode}"
+    }
+    TokenCalculatorTheme {
+        CalculatorTabletop(
+            state = previewState,
+            selectedModels = models,
+            cardEnv = cardEnv,
+            catalogStatus = SelectionStatus.Ready,
+            catalogError = "",
+            windowInfo = windowInfo,
+            contentPadding = PaddingValues(),
+            actions = CalculatorActions.None,
+            onOpenAddModels = {},
+        )
+    }
+}
+
+/** Empty selection, still loading: the status row instead of cards. */
+@Preview(name = "Calculator — loading, no selection", widthDp = 411, heightDp = 842, showBackground = true)
+@Composable
+private fun CalculatorStackedLoadingPreview() {
+    TokenCalculatorTheme {
+        Box {
+            CalculatorStacked(
+                state = CalculatorUiState(),
+                selectedModels = emptyList(),
+                cardEnv = previewCardEnv(emptyList()),
+                catalogStatus = SelectionStatus.Loading,
+                catalogError = "",
+                windowInfo = previewWindowInfo(411, 842),
+                contentPadding = PaddingValues(),
+                actions = CalculatorActions.None,
+            )
+            AddModelFab(selectedCount = 0, onClick = {})
         }
     }
 }

@@ -99,6 +99,11 @@ fun comparisonShares(
  * @param onOpenDetails tapping the card body opens the model details sheet.
  * @param onRemove the trailing ✕ button; it consumes its own click and never
  *   falls through to [onOpenDetails].
+ * @param compact height-Compact window metrics (phone landscape): 12 dp insets,
+ *   a 28 dp provider mark and 8 dp between the sections. A landscape phone
+ *   splits the window into a controls pane plus a grid as narrow as ~240 dp per
+ *   card, where the roomy portrait metrics would push the price row and the
+ *   remove target out of the card.
  */
 @Composable
 fun ModelCard(
@@ -107,7 +112,12 @@ fun ModelCard(
     onOpenDetails: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
+    val cardPadding = if (compact) 12.dp else 16.dp
+    val providerMarkSize = if (compact) 28.dp else 36.dp
+    val titleGap = if (compact) 8.dp else 12.dp
+    val headerGap = if (compact) 10.dp else 14.dp
     // Accessible per-model label per Part 06 ("such as Remove Model A").
     val removeLabel = stringResource(R.string.remove_model_name, model.displayName)
     val share = env.coverageShares[model.id] ?: CoverageShare.None
@@ -123,10 +133,10 @@ fun ModelCard(
         colors = elevatedCardColors(),
         elevation = sectionCardElevation(),
     ) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(cardPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ProviderMark(provider = model.provider, size = 36.dp)
-                Spacer(Modifier.width(12.dp))
+                ProviderMark(provider = model.provider, size = providerMarkSize)
+                Spacer(Modifier.width(titleGap))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         model.displayName,
@@ -152,7 +162,7 @@ fun ModelCard(
                     )
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(headerGap))
             Text(
                 stringResource(R.string.estimated_coverage),
                 style = MaterialTheme.typography.labelMedium,
@@ -160,10 +170,10 @@ fun ModelCard(
             )
             CoverageValue(coverage)
             if (coverage !is CoverageResult.Unavailable) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(if (compact) 6.dp else 8.dp))
                 CoverageBar(fraction = share.fraction)
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
                 PriceColumn(
                     labelRes = R.string.input_price,
