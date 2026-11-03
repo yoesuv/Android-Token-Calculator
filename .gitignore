@@ -22,6 +22,8 @@ local.properties
 
 docs
 /.pi
+graphify-out
+.graphify_uncached.txt
 
 # Signing keystore
 /-yusuf.keystore

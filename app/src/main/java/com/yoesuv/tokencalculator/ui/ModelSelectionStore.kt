@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Catalog load state (Vite `SelectionStatus = 'loading' | 'ready' | 'error'`). */
+/** Catalog load state (Vite `SelectionStatus = 'loading' or 'ready' or 'error'`). */
 enum class SelectionStatus { Loading, Ready, Error }
 
 /**
