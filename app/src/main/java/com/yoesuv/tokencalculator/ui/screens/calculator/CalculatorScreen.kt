@@ -277,6 +277,12 @@ fun CalculatorScreen(
             ModalBottomSheet(
                 onDismissRequest = viewModel::onUsageSheetDismissed,
                 sheetState = sheetState,
+                // Pinned to the same container the landscape/Expanded dialog
+                // paints (see usageEditorContainerColor), so the editor keeps
+                // one background colour in both orientations instead of the
+                // dialog's tinted `surface` drifting from the sheet's
+                // `surfaceContainerLow`.
+                containerColor = usageEditorContainerColor(),
             ) {
                 UsageCompositionContent(
                     committed = state.usageMix,

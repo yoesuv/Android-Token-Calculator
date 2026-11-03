@@ -16,6 +16,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -85,6 +86,20 @@ fun usageCompositionUsesDialog(windowInfo: AppWindowInfo): Boolean =
             )
 
 /**
+ * The single container colour both editor hosts paint, so the editor never
+ * changes colour when the window flips between the portrait/folded sheet and
+ * the landscape/Expanded dialog.
+ *
+ * This is exactly what `ModalBottomSheet` already uses by default
+ * (`BottomSheetDefaults.ContainerColor` = `surfaceContainerLow`, which this
+ * theme maps to `cardSurface`: #FFFFFF in light, #2E2A25 in dark), pinned here
+ * and passed explicitly to both hosts so neither can drift from the other.
+ */
+@Composable
+internal fun usageEditorContainerColor(): Color =
+    MaterialTheme.colorScheme.surfaceContainerLow
+
+/**
  * Centered dialog host for the usage editor (landscape height-limited, Expanded
  * width, and tabletop). `usePlatformDefaultWidth = false` so the
  * [DIALOG_MAX_WIDTH_DP] cap governs, and system Back dismisses
@@ -130,8 +145,18 @@ fun UsageCompositionDialogHost(
                         .widthIn(max = DIALOG_MAX_WIDTH_DP.dp)
                         .sizeIn(maxHeight = DIALOG_MAX_HEIGHT),
                     shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 6.dp,
+                    // Same colour the modal bottom sheet paints (see
+                    // [usageEditorContainerColor]) — the old `color = surface`
+                    // + `tonalElevation = 6.dp` pair was the bug: `Surface` only
+                    // tints when the colour equals `surface`, but this theme
+                    // inherits M3's `surfaceTint = primary`, so the dialog
+                    // fill came out ~#F8E9EC pink in light and ~#392929
+                    // mauve-brown in dark — a visibly different plane from the
+                    // #FFFFFF / #2E2A25 portrait sheet.
+                    color = usageEditorContainerColor(),
+                    // Shadow instead of tint, so the dialog still reads as
+                    // raised without altering its fill colour.
+                    shadowElevation = 6.dp,
                 ) {
                     content()
                 }
