@@ -243,8 +243,9 @@ private fun displaySlug(name: String): String {
 /** A Firestore-style timestamp, or an explicit null for unknown dates. */
 private fun isTimestampOrNull(value: Any?): Boolean {
     if (value == null) return true
-    val seconds = (value as? Map<*, *>)?.get("_seconds") as? Number ?: return false
-    val nanos = value["_nanoseconds"] as? Number ?: return false
+    val map = value as? Map<*, *> ?: return false
+    val seconds = map["_seconds"] as? Number ?: return false
+    val nanos = map["_nanoseconds"] as? Number ?: return false
     return seconds.toDouble().isFinite() && nanos.toDouble().isFinite()
 }
 
