@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -55,17 +56,26 @@ fun Modifier.solidFocusRing(
         .drawWithContent {
             drawContent()
             if (focused) {
+                // Inset by half the stroke plus the caller's padding so the
+                // stroke's outer edge lands *inside* the element: a stroke is
+                // centred on its outline, so drawing at the full size would
+                // put half of it outside the bounds.
                 val inset = (width / 2f + padding).toPx()
                 val outline = shape.createOutline(
-                    Size(size.width, size.height),
+                    Size(
+                        (size.width - inset * 2f).coerceAtLeast(0f),
+                        (size.height - inset * 2f).coerceAtLeast(0f),
+                    ),
                     layoutDirection,
                     this,
                 )
-                drawOutline(
-                    outline = outline,
-                    color = ringColor,
-                    style = Stroke(width.toPx(), cap = StrokeCap.Round),
-                )
+                translate(left = inset, top = inset) {
+                    drawOutline(
+                        outline = outline,
+                        color = ringColor,
+                        style = Stroke(width.toPx(), cap = StrokeCap.Round),
+                    )
+                }
             }
         }
 }

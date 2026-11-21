@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -39,6 +38,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -73,8 +74,14 @@ fun CurrencySegment(
             .clip(CircleShape)
             .border(1.dp, colors.subtleBorder, CircleShape)
             .solidFocusRing(shape = CircleShape, padding = 0.dp)
-            .semantics { stateDescription = currency.displayName }
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+            // Radio semantics only — the TextButton's own onClick is the single
+            // click source. Chaining .selectable(onClick = onClick) here would
+            // add a second handler for the same action.
+            .semantics {
+                stateDescription = currency.displayName
+                this.selected = selected
+                role = Role.RadioButton
+            },
         shape = CircleShape,
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
         colors = ButtonDefaults.textButtonColors(
@@ -182,15 +189,9 @@ fun CurrencyMenu(
                     modifier = Modifier
                         .semantics {
                             stateDescription = currency.displayName
-                        }
-                        .selectable(
-                            selected = isSelected,
-                            role = Role.RadioButton,
-                            onClick = {
-                                expanded = false
-                                onCurrencyChanged(currency.code)
-                            },
-                        ),
+                            selected = isSelected
+                            role = Role.RadioButton
+                        },
                 )
             }
         }

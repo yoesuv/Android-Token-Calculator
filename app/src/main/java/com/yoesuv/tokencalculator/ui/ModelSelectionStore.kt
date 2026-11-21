@@ -89,9 +89,19 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
         // seeds state from readPersistedRates synchronously; DataStore is
         // async, so the seed lands a moment later — an empty result keeps the
         // registry fallbacks).
+        //
+        // This read runs concurrently with the fetch loop below. DataStore is
+        // main-safe and suspends rather than blocking, so the fetch can finish
+        // first; the emptiness guard stops an older persisted table from
+        // overwriting the live rates that fetch just published.
         viewModelScope.launch {
             val persisted = ExchangeRateStore.readPersistedRates(context)
-            if (persisted.isNotEmpty()) _ratesState.value = persisted
+            // Only seed a still-empty table: this read races the fetch loop
+            // below, and a fetch that already published live rates must not be
+            // clobbered by the older persisted snapshot.
+            if (persisted.isNotEmpty() && _ratesState.value.isEmpty()) {
+                _ratesState.value = persisted
+            }
         }
         // Vite's fetch effect is keyed on [reloadKey]; here the loop is a
         // collection on the same key, so retry re-runs the fetch. The initial
