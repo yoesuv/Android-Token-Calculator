@@ -88,6 +88,22 @@ private val PaneGutter = 20.dp
 /** Gutter of the comparison grid (the controls pane already supplies its own). */
 private val GridStartGutter = 8.dp
 
+/**
+ * Gap between the app bar and the first card.
+ *
+ * Matches the 16 dp horizontal gutter so the hero card sits in an even frame
+ * instead of 8 dp above and 16 dp beside; the old 8 dp top read as the card
+ * being glued to the bar. Height-Compact windows keep the tighter value: a
+ * landscape phone has ~390 dp total and every dp above the hero pushes the
+ * usage mix out of the pane.
+ */
+private val TopGutter = 16.dp
+private val TopGutterShort = 8.dp
+
+/** Top gutter for a host: [TopGutter] unless the window is height-Compact. */
+private fun topGutter(shortWindow: Boolean): Dp =
+    if (shortWindow) TopGutterShort else TopGutter
+
 /** Start/end safe-drawing inset of the window (landscape navigation bar, cutout). */
 @Composable
 private fun PaddingValues.horizontalInsets(): Pair<Dp, Dp> {
@@ -115,7 +131,7 @@ internal fun CalculatorStacked(
             contentPadding = PaddingValues(
                 start = insetStart + 16.dp,
                 end = insetEnd + 16.dp,
-                top = contentPadding.calculateTopPadding() + 8.dp,
+                top = contentPadding.calculateTopPadding() + topGutter(windowInfo.isShortWindow),
                 bottom = contentPadding.calculateBottomPadding(),
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -177,7 +193,7 @@ internal fun CalculatorTwoPane(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(top = contentPadding.calculateTopPadding() + 8.dp),
+                    .padding(top = contentPadding.calculateTopPadding() + topGutter(compact)),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 BalanceHeroCard(
@@ -207,7 +223,7 @@ internal fun CalculatorTwoPane(
             contentPadding = PaddingValues(
                 start = GridStartGutter,
                 end = insetEnd + PaneGutter,
-                top = contentPadding.calculateTopPadding() + 8.dp,
+                top = contentPadding.calculateTopPadding() + topGutter(compact),
                 bottom = contentPadding.calculateBottomPadding() + 20.dp,
             ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -258,7 +274,7 @@ internal fun CalculatorTabletop(
             contentPadding = PaddingValues(
                 start = insetStart + 16.dp,
                 end = insetEnd + 16.dp,
-                top = contentPadding.calculateTopPadding() + 8.dp,
+                top = contentPadding.calculateTopPadding() + topGutter(compact),
                 bottom = 8.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
