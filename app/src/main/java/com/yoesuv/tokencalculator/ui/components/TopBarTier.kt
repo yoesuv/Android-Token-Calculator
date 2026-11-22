@@ -1,24 +1,23 @@
 package com.yoesuv.tokencalculator.ui.components
 
-import com.yoesuv.tokencalculator.adaptive.WidthSizeClass
-
 /**
  * How much of the top bar's action set fits at the current width.
  *
- * The bar keeps the same four actions (currency, theme, About, and — only when
- * something has to collapse — an overflow) at every tier; what changes is how
- * much *label* each one spends and whether the currency switcher is a segmented
- * control or a single-select menu.
+ * The calculator bar keeps exactly one shape at every width, size class and
+ * posture: the currency switcher next to a vertical three-dot menu. Theme and
+ * About live inside that menu at all times, so the bar never spends width on
+ * labelled pills and never presents two different sets of controls depending
+ * on the device. What can still change is whether the currency trigger itself
+ * fits beside the title.
  *
- * - [Rich]: full labels ("DARK", "ABOUT") and a segmented currency control.
- *   Reserved for Medium+ widths — on a Compact-width phone the same widgets
- *   technically fit but leave no slack, so phones stop at [Labeled].
- * - [Labeled]: segmented currency control, icon-only theme/About buttons.
- * - [Compact]: currency becomes a single-select menu, icon-only theme/About.
- * - [Overflow]: only the currency menu fits next to the title; theme and About
- *   move into an overflow menu so nothing is ever clipped.
+ * - [Standard]: currency menu trigger + overflow button. The normal case on
+ *   every phone, tablet, landscape window and foldable.
+ * - [Collapsed]: overflow button only; the currency rows join the same menu.
+ *   A guard, not a common tier: a fully occluding hinge can leave a sliver of
+ *   segment width, a narrow multi-window can shrink the bar, and a very large
+ *   font scale inflates the trigger's label.
  */
-enum class TopBarTier { Rich, Labeled, Compact, Overflow }
+enum class TopBarTier { Standard, Collapsed }
 
 /**
  * Pure tier resolution for the calculator top bar.
@@ -41,115 +40,43 @@ object TopBarTierResolver {
     // Each constant is split into the part that scales with font scale (text)
     // and the part that does not (padding, borders, icons).
 
-    /** "IDR" in MonoLabel (10sp + 1sp tracking) ≈ 21 dp. */
-    private const val CHIP_TEXT_DP = 21
-
-    /** 10 dp padding each side + 2 dp border. */
-    private const val CHIP_FIXED_DP = 22
-
-    /** Spacing inside [CurrencySegments]. */
-    private const val CHIP_GAP_DP = 4
-
-    /** The selected code in the menu trigger, same type as a chip. */
+    /** The selected three-letter code in the menu trigger, in MonoLabel. */
     private const val MENU_TEXT_DP = 21
 
     /** 12 + 8 dp padding, 4 dp gap, 16 dp chevron, 2 dp border. */
     private const val MENU_FIXED_DP = 42
 
-    /** Material minimum touch target; icon buttons never shrink below it. */
+    /** Material minimum touch target; the overflow button never shrinks below it. */
     private const val ICON_BUTTON_DP = 48
 
     /** [androidx.compose.foundation.layout.Arrangement.spacedBy] in the actions row. */
     private const val ACTION_GAP_DP = 4
 
-    /** "DARK" / "LIGHT" in MonoLabel ≈ 34 dp. */
-    private const val THEME_PILL_TEXT_DP = 34
-
-    /** 10 + 10 dp padding, 14 dp icon, 4 dp gap, 2 dp border. */
-    private const val THEME_PILL_FIXED_DP = 40
-
-    /** "ABOUT" in MonoLabel ≈ 35 dp. */
-    private const val ABOUT_PILL_TEXT_DP = 35
-
-    /** 10 + 10 dp padding + 2 dp border. */
-    private const val ABOUT_PILL_FIXED_DP = 22
-
-    /** Extra spacer the Rich tier inserts between currency and theme. */
-    private const val RICH_SPACER_DP = 8
-
-    /** Spacer the Labeled tier inserts between currency and theme. */
-    private const val LABELED_SPACER_DP = 4
-
     /** Guards against a zero/negative font scale reaching the math. */
     private fun scale(fontScale: Float): Float = if (fontScale <= 0f) 1f else fontScale
 
-    /** One currency chip. */
-    fun chipWidth(fontScale: Float): Int =
-        (CHIP_TEXT_DP * scale(fontScale)).toInt() + CHIP_FIXED_DP
-
-    /** The segmented control: N chips with [CHIP_GAP_DP] between them. */
-    fun segmentedBudget(currencyCount: Int, fontScale: Float): Int {
-        val count = if (currencyCount <= 0) 1 else currencyCount
-        return count * chipWidth(fontScale) + (count - 1) * CHIP_GAP_DP
-    }
-
-    /** The compact single-select trigger: selected code + chevron. */
+    /** The single-select currency trigger: selected code + chevron. */
     fun currencyMenuBudget(fontScale: Float): Int =
         (MENU_TEXT_DP * scale(fontScale)).toInt() + MENU_FIXED_DP
 
-    /** Rich: segmented currency + 8 dp spacer + theme pill + About pill. */
-    fun richBudget(currencyCount: Int, fontScale: Float): Int {
-        val f = scale(fontScale)
-        val theme = (THEME_PILL_TEXT_DP * f).toInt() + THEME_PILL_FIXED_DP
-        val about = (ABOUT_PILL_TEXT_DP * f).toInt() + ABOUT_PILL_FIXED_DP
-        // three inter-widget gaps (after currency, after the spacer, after theme)
-        return segmentedBudget(currencyCount, f) + RICH_SPACER_DP + theme + about +
-            3 * ACTION_GAP_DP
-    }
+    /** Standard: currency menu + overflow button. */
+    fun standardBudget(fontScale: Float): Int =
+        currencyMenuBudget(fontScale) + ACTION_GAP_DP + ICON_BUTTON_DP
 
-    /** Labeled: segmented currency + 4 dp spacer + theme icon + About icon. */
-    fun labeledBudget(currencyCount: Int, fontScale: Float): Int =
-        segmentedBudget(currencyCount, fontScale) + LABELED_SPACER_DP +
-            2 * ICON_BUTTON_DP + 3 * ACTION_GAP_DP
-
-    /** Compact: currency menu + theme icon + About icon. */
-    fun compactBudget(fontScale: Float): Int =
-        currencyMenuBudget(fontScale) + 2 * ICON_BUTTON_DP + 2 * ACTION_GAP_DP
-
-    /** Overflow: currency menu + a single overflow button. */
-    fun overflowBudget(fontScale: Float): Int =
-        currencyMenuBudget(fontScale) + ICON_BUTTON_DP + ACTION_GAP_DP
-
-    /** True when [currencyCount] entries fit a segmented control at [availableDp]. */
-    fun fitsSegmented(availableDp: Int, fontScale: Float, currencyCount: Int): Boolean =
-        availableDp >= segmentedBudget(currencyCount, fontScale)
+    /** Collapsed: a lone overflow button. */
+    fun collapsedBudget(fontScale: Float): Int = ICON_BUTTON_DP
 
     /**
      * @param availableDp width left for the action cluster after the title's
      *   measured width and the bar's own horizontal insets.
      * @param fontScale current `LocalDensity.fontScale`.
-     * @param currencyCount number of entries in `CURRENCIES`; a segmented
-     *   control is only offered when all of them fit side by side.
-     * @param widthSizeClass window width class. [TopBarTier.Rich] is only
-     *   offered at Medium+ widths: on a Compact-width phone the labelled pills
-     *   fit with ~0 dp slack, which clips on slightly wider fonts. Phones cap
-     *   at [TopBarTier.Labeled] instead.
      */
-    fun resolve(
-        availableDp: Int,
-        fontScale: Float,
-        currencyCount: Int,
-        widthSizeClass: WidthSizeClass = WidthSizeClass.Medium,
-    ): TopBarTier {
-        if (availableDp <= 0) return TopBarTier.Overflow
-
-        val richAllowed = widthSizeClass != WidthSizeClass.Compact
-
-        return when {
-            richAllowed && availableDp >= richBudget(currencyCount, fontScale) -> TopBarTier.Rich
-            availableDp >= labeledBudget(currencyCount, fontScale) -> TopBarTier.Labeled
-            availableDp >= compactBudget(fontScale) -> TopBarTier.Compact
-            else -> TopBarTier.Overflow
+    fun resolve(availableDp: Int, fontScale: Float): TopBarTier {
+        if (availableDp <= 0) return TopBarTier.Collapsed
+        return if (availableDp >= standardBudget(fontScale)) {
+            TopBarTier.Standard
+        } else {
+            TopBarTier.Collapsed
         }
     }
 

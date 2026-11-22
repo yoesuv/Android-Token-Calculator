@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,11 +47,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.yoesuv.tokencalculator.R
 import com.yoesuv.tokencalculator.domain.CURRENCIES
-import com.yoesuv.tokencalculator.domain.CurrencyConfig
 import com.yoesuv.tokencalculator.ui.theme.MonoLabel
 import com.yoesuv.tokencalculator.ui.theme.mutedForeground
-import com.yoesuv.tokencalculator.ui.theme.subtleForeground
 import com.yoesuv.tokencalculator.ui.theme.subtleBorder
+import com.yoesuv.tokencalculator.ui.theme.subtleForeground
 
 /**
  * Top-bar action widgets for the calculator, extracted from the screen so the
@@ -57,67 +58,16 @@ import com.yoesuv.tokencalculator.ui.theme.subtleBorder
  *
  * All of them are stateless apart from their own popup visibility; they report
  * intent through callbacks and read the selected currency from the caller.
+ *
+ * The bar renders exactly two widgets — a currency trigger and a vertical
+ * three-dot menu — at every width (see [TopBarTier]). Theme and About are menu
+ * rows rather than icon buttons so that portrait phones are not crowded by a
+ * four-widget cluster with no room left for the product name.
  */
-
-/** One segmented currency chip — same look as the old FilterChip, radio semantics. */
-@Composable
-fun CurrencySegment(
-    currency: CurrencyConfig,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    TextButton(
-        onClick = onClick,
-        modifier = modifier
-            .clip(CircleShape)
-            .border(1.dp, colors.subtleBorder, CircleShape)
-            .solidFocusRing(shape = CircleShape, padding = 0.dp)
-            // Radio semantics only — the TextButton's own onClick is the single
-            // click source. Chaining .selectable(onClick = onClick) here would
-            // add a second handler for the same action.
-            .semantics {
-                stateDescription = currency.displayName
-                this.selected = selected
-                role = Role.RadioButton
-            },
-        shape = CircleShape,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-        colors = ButtonDefaults.textButtonColors(
-            contentColor = if (selected) colors.primary else colors.mutedForeground,
-        ),
-    ) {
-        Text(text = currency.code, style = MonoLabel)
-    }
-}
-
-/** Segmented currency control — only used when every entry fits ([TopBarTier.Rich]/[TopBarTier.Labeled]). */
-@Composable
-fun CurrencySegments(
-    selectedCode: String,
-    onCurrencyChanged: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier.selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CURRENCIES.forEach { currency ->
-            CurrencySegment(
-                currency = currency,
-                selected = selectedCode == currency.code,
-                onClick = { onCurrencyChanged(currency.code) },
-            )
-        }
-    }
-}
 
 /**
  * Single-select currency menu: one compact trigger, N entries. Scales past the
- * two currencies in `CURRENCIES` today and announces radio semantics, which the
- * old FilterChip row could not.
+ * two currencies in `CURRENCIES` today and announces radio semantics.
  */
 @Composable
 fun CurrencyMenu(
@@ -155,99 +105,78 @@ fun CurrencyMenu(
             onDismissRequest = { expanded = false },
             modifier = Modifier.background(colors.surface),
         ) {
-            CURRENCIES.forEach { currency ->
-                val isSelected = currency.code == selectedCode
-                DropdownMenuItem(
-                    text = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Box(Modifier.size(16.dp)) {
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                        tint = colors.primary,
-                                    )
-                                }
-                            }
-                            Text(text = currency.code, style = MonoLabel)
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = currency.displayName,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.subtleForeground,
-                            )
-                        }
-                    },
-                    onClick = {
-                        expanded = false
-                        onCurrencyChanged(currency.code)
-                    },
-                    modifier = Modifier
-                        .semantics {
-                            stateDescription = currency.displayName
-                            selected = isSelected
-                            role = Role.RadioButton
-                        },
-                )
-            }
+            CurrencyRows(
+                selectedCode = selectedCode,
+                onCurrencySelected = {
+                    expanded = false
+                    onCurrencyChanged(it)
+                },
+            )
         }
     }
 }
 
 /**
- * Icon-only theme toggle. [darkTheme] is the current mode; the label and
- * semantics advertise the mode it switches TO, matching [ThemeTogglePill].
+ * The currency entries shared by [CurrencyMenu]'s popup and the overflow menu's
+ * collapsed section. One renderer for both so the two menus can never drift
+ * apart in labels, checkmarks or semantics.
  */
 @Composable
-fun ThemeToggleIcon(
-    darkTheme: Boolean,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun CurrencyRows(
+    selectedCode: String,
+    onCurrencySelected: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val action = stringResource(
-        if (darkTheme) R.string.theme_switch_to_light else R.string.theme_switch_to_dark,
-    )
-    IconButton(
-        onClick = onToggle,
-        modifier = modifier.semantics { contentDescription = action },
-    ) {
-        Icon(
-            imageVector = if (darkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-            contentDescription = null,
-            tint = colors.mutedForeground,
-        )
-    }
-}
-
-/** Icon-only About trigger; same target as [AboutTriggerPill]. */
-@Composable
-fun AboutIcon(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    val label = stringResource(R.string.about)
-    IconButton(
-        onClick = onClick,
-        modifier = modifier.semantics { contentDescription = label },
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Info,
-            contentDescription = null,
-            tint = colors.mutedForeground,
-        )
+    Column(Modifier.selectableGroup()) {
+        CURRENCIES.forEach { currency ->
+            val isSelected = currency.code == selectedCode
+            DropdownMenuItem(
+                text = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(Modifier.size(16.dp)) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = colors.primary,
+                                )
+                            }
+                        }
+                        Text(text = currency.code, style = MonoLabel)
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = currency.displayName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.subtleForeground,
+                        )
+                    }
+                },
+                onClick = { onCurrencySelected(currency.code) },
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .semantics {
+                        stateDescription = currency.displayName
+                        selected = isSelected
+                        role = Role.RadioButton
+                    },
+            )
+        }
     }
 }
 
 /**
- * Last-resort overflow for narrow windows: keeps theme and About reachable when
- * neither icon button fits beside the title. Every collapsed action keeps its
- * label here, so nothing becomes icon-only *and* undiscoverable.
+ * The bar's vertical three-dot menu.
+ *
+ * It always carries theme and About; every collapsed action keeps its label
+ * here, so nothing becomes icon-only *and* undiscoverable. When the currency
+ * trigger cannot fit beside the title ([TopBarTier.Collapsed]) the currency
+ * entries are prepended to the same popup — a flat list, not a submenu — so the
+ * switcher stays reachable without a second-level menu. Pass a null
+ * [currencyCode] to leave them out.
  */
 @Composable
 fun TopBarOverflowMenu(
@@ -255,10 +184,16 @@ fun TopBarOverflowMenu(
     onToggleTheme: () -> Unit,
     onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier,
+    currencyCode: String? = null,
+    onCurrencyChanged: ((String) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val more = stringResource(R.string.more_actions)
+    // Hoisted into locals so the null checks below smart-cast; checking a
+    // derived Boolean instead would leave the parameters nullable inside.
+    val collapsedCurrencyCode = currencyCode
+    val onCollapsedCurrencyChanged = onCurrencyChanged
 
     Box(modifier = modifier) {
         IconButton(
@@ -276,6 +211,19 @@ fun TopBarOverflowMenu(
             onDismissRequest = { expanded = false },
             modifier = Modifier.background(colors.surface),
         ) {
+            if (collapsedCurrencyCode != null && onCollapsedCurrencyChanged != null) {
+                CurrencyRows(
+                    selectedCode = collapsedCurrencyCode,
+                    onCurrencySelected = {
+                        expanded = false
+                        onCollapsedCurrencyChanged(it)
+                    },
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    color = colors.subtleBorder,
+                )
+            }
             DropdownMenuItem(
                 text = {
                     Text(

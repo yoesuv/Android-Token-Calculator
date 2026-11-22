@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import com.yoesuv.tokencalculator.R
 import com.yoesuv.tokencalculator.adaptive.AppWindowInfo
 import com.yoesuv.tokencalculator.adaptive.HeightSizeClass
-import com.yoesuv.tokencalculator.adaptive.WidthSizeClass
 import com.yoesuv.tokencalculator.domain.CURRENCIES
 import com.yoesuv.tokencalculator.ui.theme.barDivider
 import kotlin.math.ceil
@@ -52,12 +51,19 @@ private val BarHeightCompact = 56.dp
 private val ActionGap = 4.dp
 
 /**
- * Adaptive calculator top bar — Alternative A (icon-first, width-driven tiers).
+ * Adaptive calculator top bar.
  *
- * One bar, four presentations picked from the width that is *actually* available
- * after insets, padding and the title (see [TopBarTier]): wide windows keep the
- * rich labelled layout; narrow windows shed labels before they shed actions and
- * only fall back to an overflow menu when even icon buttons no longer fit.
+ * One shape at every width, size class and posture: the product name on the
+ * start edge and a two-widget action cluster on the end edge — the currency
+ * switcher and a vertical three-dot menu holding theme and About. The cluster
+ * is the same on a 360 dp portrait phone, a 840 dp tablet and a phone in
+ * landscape, so the bar never crowds the title on portrait and users do not
+ * have to relearn where the actions live when the window changes size.
+ *
+ * Width still matters, but only as a safety valve: if the currency trigger will
+ * not fit beside the title at all (see [TopBarTier] — a fully occluding hinge
+ * leaving a sliver, a very narrow multi-window, or an extreme font scale), its
+ * entries move into the same three-dot menu rather than being clipped.
  *
  * Fold-aware: a fully occluding vertical hinge splits the row into a title
  * segment and an actions segment with an empty band over the hinge, so no
@@ -217,7 +223,6 @@ fun AdaptiveCalculatorTopBar(
                             Spacer(Modifier.weight(1f))
                             BarActions(
                                 fontScale = fontScale,
-                                widthSizeClass = windowInfo.sizeClass.widthSizeClass,
                                 availableDp = endSegmentDp,
                                 currencyCode = currencyCode,
                                 onCurrencyChanged = onCurrencyChanged,
@@ -243,7 +248,6 @@ fun AdaptiveCalculatorTopBar(
                     ) { title() }
                     BarActions(
                         fontScale = fontScale,
-                        widthSizeClass = windowInfo.sizeClass.widthSizeClass,
                         availableDp = (
                             contentWidthDp - titleWidthDp -
                                 TitleActionGap.value.toInt()
@@ -267,7 +271,6 @@ fun AdaptiveCalculatorTopBar(
 @Composable
 private fun BarActions(
     fontScale: Float,
-    widthSizeClass: WidthSizeClass,
     availableDp: Int,
     currencyCode: String,
     onCurrencyChanged: (String) -> Unit,
@@ -278,8 +281,6 @@ private fun BarActions(
     val tier = TopBarTierResolver.resolve(
         availableDp = availableDp,
         fontScale = fontScale,
-        currencyCount = CURRENCIES.size,
-        widthSizeClass = widthSizeClass,
     )
 
     Row(
@@ -287,36 +288,10 @@ private fun BarActions(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (tier) {
-            TopBarTier.Rich -> {
-                CurrencySegments(
-                    selectedCode = currencyCode,
-                    onCurrencyChanged = onCurrencyChanged,
-                )
-                Spacer(Modifier.width(8.dp))
-                ThemeTogglePill(darkTheme = darkTheme, onToggle = onToggleTheme)
-                AboutTriggerPill(onClick = onOpenAbout)
-            }
-
-            TopBarTier.Labeled -> {
-                CurrencySegments(
-                    selectedCode = currencyCode,
-                    onCurrencyChanged = onCurrencyChanged,
-                )
-                Spacer(Modifier.width(4.dp))
-                ThemeToggleIcon(darkTheme = darkTheme, onToggle = onToggleTheme)
-                AboutIcon(onClick = onOpenAbout)
-            }
-
-            TopBarTier.Compact -> {
-                CurrencyMenu(
-                    selectedCode = currencyCode,
-                    onCurrencyChanged = onCurrencyChanged,
-                )
-                ThemeToggleIcon(darkTheme = darkTheme, onToggle = onToggleTheme)
-                AboutIcon(onClick = onOpenAbout)
-            }
-
-            TopBarTier.Overflow -> {
+            // Currency trigger + three-dot menu. Theme and About are menu rows
+            // at every width (see TopBarTier), so this tier is the whole bar on
+            // portrait phones as well as tablets and landscape windows.
+            TopBarTier.Standard -> {
                 CurrencyMenu(
                     selectedCode = currencyCode,
                     onCurrencyChanged = onCurrencyChanged,
@@ -325,6 +300,18 @@ private fun BarActions(
                     darkTheme = darkTheme,
                     onToggleTheme = onToggleTheme,
                     onOpenAbout = onOpenAbout,
+                )
+            }
+
+            // Safety valve only: the trigger itself does not fit, so its entries
+            // join the same popup instead of the bar clipping it away.
+            TopBarTier.Collapsed -> {
+                TopBarOverflowMenu(
+                    darkTheme = darkTheme,
+                    onToggleTheme = onToggleTheme,
+                    onOpenAbout = onOpenAbout,
+                    currencyCode = currencyCode,
+                    onCurrencyChanged = onCurrencyChanged,
                 )
             }
         }
