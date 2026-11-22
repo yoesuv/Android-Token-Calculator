@@ -1,6 +1,7 @@
 package com.yoesuv.tokencalculator.data
 
 import android.util.Log
+import com.google.android.gms.tasks.OnCompleteListener
 import com.google.android.gms.tasks.Task
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.yoesuv.tokencalculator.BuildConfig
@@ -8,6 +9,7 @@ import com.yoesuv.tokencalculator.domain.Catalog
 import com.yoesuv.tokencalculator.domain.CatalogContract
 import com.yoesuv.tokencalculator.domain.buildCatalog
 import java.net.URI
+import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
@@ -121,6 +123,20 @@ class CatalogRepository {
                 accept(ContentType.Application.Json)
             }
             if (response.status.value !in 200..299) {
+                // Read the body (bounded — the request timeout is still armed)
+                // so the API's own rejection reason (App Check, quota) reaches
+                // logcat instead of dying as a bare status code, and so the
+                // connection's body is consumed rather than abandoned. A read
+                // failure must not mask the status: it only drops the detail.
+                val detail = runCatching { response.bodyAsText().take(ERROR_BODY_LIMIT) }
+                    .getOrNull()
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                Log.w(
+                    TAG,
+                    "Models API rejected the request (HTTP ${response.status.value}): " +
+                        (detail ?: "<no response body>"),
+                )
                 // 3xx included: redirects are refused, not followed
                 // (Vite `redirect: 'error'`, Ktor `followRedirects = false`).
                 throw CatalogRequestException(
@@ -213,6 +229,9 @@ class CatalogRepository {
         const val TAG = "CatalogRepository"
         const val SHAPE_MESSAGE = "The models API returned an unexpected response shape."
 
+        /** How much of a rejected response body is logged (an error page can be huge). */
+        const val ERROR_BODY_LIMIT = 2_000
+
         /**
          * One shared client for the process: the Android engine owns a thread
          * pool, so it must not be rebuilt per request. Config mirrors the Vite
@@ -243,16 +262,30 @@ class CatalogRequestException(message: String) : Exception(message)
 
 /** Await a Google Play Services `Task` from a coroutine (no extra dependency). */
 private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { continuation ->
-    addOnCompleteListener { task ->
+    // The listener is registered through a mutable cell so cancellation can
+    // *detach* the continuation from it: `play-services-tasks` (18.4.0, via
+    // firebase-bom 35.0.2) has no `removeOnCompleteListener`, so the Task keeps
+    // the listener for its lifetime — but a cancelled coroutine no longer has
+    // to be reachable from it. Capturing `continuation` directly (as the naive
+    // version does) would pin the coroutine context for the life of the
+    // process in the exact case the `withTimeout` guard exists for: a hung App
+    // Check exchange that never settles.
+    var pending: Continuation<T>? = continuation
+    val listener = OnCompleteListener<T> { task ->
+        val target = pending ?: return@OnCompleteListener
+        pending = null
         if (task.isSuccessful) {
-            continuation.resume(task.result)
+            target.resume(task.result)
         } else {
-            continuation.resumeWithException(
+            target.resumeWithException(
                 task.exception ?: IllegalStateException("App verification failed."),
             )
         }
     }
-    // The token exchange is not cancellable mid-flight; on outer cancellation
-    // (e.g. the withTimeout race lost) it is left running — intentional, the
-    // SDK dedupes in-flight exchanges, so a retry awaits the same request.
+    continuation.invokeOnCancellation { pending = null }
+    addOnCompleteListener(listener)
+    // The token exchange itself is not cancellable mid-flight; on outer
+    // cancellation (e.g. the withTimeout race lost) it is left running —
+    // intentional, the SDK dedupes in-flight exchanges, so a retry awaits the
+    // same request.
 }

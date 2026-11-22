@@ -11,6 +11,16 @@ import com.yoesuv.tokencalculator.adaptive.FoldFeature
  */
 data class TopBarHingeGap(val startDp: Int, val widthDp: Int) {
     val endDp: Int get() = startDp + widthDp
+
+    /**
+     * Rebase the left-based hinge bounds into RTL content space, where the
+     * visual start edge is the right edge of the row. Both segments keep their
+     * physical width; only their positions within the row are mirrored.
+     */
+    fun mirrored(contentWidthDp: Int): TopBarHingeGap = TopBarHingeGap(
+        startDp = (contentWidthDp - endDp).coerceAtLeast(0),
+        widthDp = widthDp,
+    )
 }
 
 /**

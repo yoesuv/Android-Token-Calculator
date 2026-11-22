@@ -1,6 +1,10 @@
 package com.yoesuv.tokencalculator.ui.theme
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 /**
  * Centralized design tokens — the exact light/dark palette of the Vite app
@@ -78,6 +82,35 @@ object AppTokens {
 
     // --- Brand accent (shared pair, distinct per mode) ---------------------
     val accent = ColorSchemePair(Color(0xFFBF3652), Color(0xFFFF788D))
+
+    // Text/icon colour that reads on [accent]: white on the light crimson,
+    // the page canvas on the dark pink.
+    val onAccent = ColorSchemePair(Color(0xFFFFFFFF), Color(0xFF191816))
+
+    // Text/icon colour that reads on the warm icon-chip / tertiary fills.
+    val onWarmAccent = ColorSchemePair(Color(0xFFFFFFFF), Color(0xFF3A2B24))
+
+    // --- Usage mix: the INPUT share (cache = [accent], output = iconChipCoolFg) --
+    // The three shares need to separate as HUES, not lightness: they sit side by
+    // side in a 10 dp bar at near-identical L*, so a tonal ramp makes the edges
+    // vanish. This amber replaces the warm icon-chip tone (#B56D59) in that slot
+    // because crimson and that muted terracotta are only 31.5 dE apart for normal
+    // vision and collapse to dE 6 / 6.0 (light/dark) under simulated
+    // deuteranopia — i.e. cache and input merged into one blob for ~5 % of users.
+    // Amber sits 62+ dE from both neighbours and keeps >= 37 dE after the
+    // simulation, and it clears WCAG 1.4.11's 3:1 non-text minimum on every plane
+    // it is painted on: 3.8:1 on the #FFFFFF panel, 3.7:1 on the #FCFAF8 track
+    // (light) and 7.3:1 / 8.1:1 on the #2E2A25 card and #262320 track (dark).
+    // This is the one value not in the Vite table; cache and output are both
+    // existing documented tokens, so two thirds of the triad is still literal.
+    val usageMixInput = ColorSchemePair(Color(0xFFA87B17), Color(0xFFE3B34C))
+
+    // --- Field and control outlines ----------------------------------------
+    // Light reuses the palette border; dark needs a light warm gray so the
+    // outline stays legible against BOTH the input fill (#1B1A18) and a card
+    // (3.3:1 on a card, 2.3:1 on the fill) instead of the palette's #34322D,
+    // which read as ~1.2:1 and made every text field look borderless.
+    val fieldOutline = ColorSchemePair(border.light, Color(0xFF7A7164))
 
     // --- Form controls -----------------------------------------------------
     val inputBackground = ColorSchemePair(Color(0xFFFAFAFA), Color(0xFF1B1A18))
@@ -210,9 +243,37 @@ val androidx.compose.material3.ColorScheme.iconChipCoolBg: Color
 val androidx.compose.material3.ColorScheme.iconChipCoolFg: Color
     get() = AppTokens.iconChipCoolFg.resolve(darkScheme())
 
-/** Cool brand tone (re-used for output share) so it reads distinct from input. */
-val androidx.compose.material3.ColorScheme.coolFg: Color
-    get() = AppTokens.iconChipCoolFg.resolve(darkScheme())
+/**
+ * The usage-mix segment colours, named per share: [UsageMixColors.cache],
+ * [UsageMixColors.input], [UsageMixColors.output].
+ *
+ * cache = the brand accent, input = [AppTokens.usageMixInput] amber,
+ * output = the cool icon-chip tone. Three distinct hues, deliberately: see
+ * [AppTokens.usageMixInput] for why the warm chip tone lost its slot.
+ *
+ * A named holder instead of a positional `List<Color>`: both the calculator's
+ * mix bar and the composition sheet draw from this one value, so the two can
+ * never disagree about which share owns which tone, and adding/reordering
+ * shares cannot silently mis-paint a segment by index.
+ */
+data class UsageMixColors(val cache: Color, val input: Color, val output: Color)
+
+/**
+ * Resolves [UsageMixColors] for the active theme, remembered per mode so
+ * recompositions reuse the same immutable instance instead of re-resolving
+ * three tokens and reallocating on every read.
+ */
+@Composable
+fun rememberUsageMixColors(): UsageMixColors {
+    val dark = MaterialTheme.colorScheme.darkScheme()
+    return remember(dark) {
+        UsageMixColors(
+            cache = AppTokens.accent.resolve(dark),
+            input = AppTokens.usageMixInput.resolve(dark),
+            output = AppTokens.iconChipCoolFg.resolve(dark),
+        )
+    }
+}
 
 val androidx.compose.material3.ColorScheme.availabilityCheck: Color
     get() = AppTokens.availabilityCheck.resolve(darkScheme())
@@ -224,9 +285,20 @@ val androidx.compose.material3.ColorScheme.ctaForeground: Color
     get() = AppTokens.ctaForeground.resolve(darkScheme())
 
 /**
- * Resolves whether [this] color scheme is the dark scheme by comparing against
- * the canonical pair built in [Theme.kt] (same package). `TokenCalculatorTheme`
- * only ever installs those two singletons, so identity comparison is exact.
+ * Resolves whether [this] color scheme is a dark one.
+ *
+ * [TokenCalculatorTheme] installs only the two canonical singletons, so those
+ * are answered by identity — exact, no arithmetic. Anything else (a
+ * `copy(primary = …)` of a canonical scheme, a preview scheme, a future third
+ * theme) falls back to the canvas colour: derived schemes keep the canvas they
+ * were copied from, and for an unknown scheme the canvas is what every token
+ * pairing in [AppTokens] keys off anyway. A bare `this === DarkTokenScheme`
+ * silently reported light for any such copy, inverting every non-M3 token.
  */
-private fun androidx.compose.material3.ColorScheme.darkScheme(): Boolean =
-    this === DarkTokenScheme
+private fun androidx.compose.material3.ColorScheme.darkScheme(): Boolean = when {
+    this === DarkTokenScheme -> true
+    this === LightTokenScheme -> false
+    background == AppTokens.background.dark -> true
+    background == AppTokens.background.light -> false
+    else -> background.luminance() < 0.5f
+}

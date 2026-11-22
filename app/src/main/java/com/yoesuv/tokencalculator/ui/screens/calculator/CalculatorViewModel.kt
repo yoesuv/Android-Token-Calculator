@@ -15,6 +15,7 @@ import com.yoesuv.tokencalculator.domain.makeFx
 import com.yoesuv.tokencalculator.domain.maxSafeBalance
 import com.yoesuv.tokencalculator.domain.sanitizeBalanceInput
 import com.yoesuv.tokencalculator.ui.ModelSelectionStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -71,18 +72,41 @@ class CalculatorViewModel(
 
     init {
         viewModelScope.launch {
-            val persisted = readPersistedRates()
+            // Seams are guarded: a corrupt preferences file or an evicted disk
+            // throws IOException, and an unguarded launch would take the whole
+            // viewModelScope down with it (and crash the app on Android). A
+            // failed read just keeps the in-memory defaults.
+            val persisted = persistenceSeam<ExchangeRates>(emptyMap()) { readPersistedRates() }
             if (persisted.isNotEmpty()) {
                 _uiState.update { it.copy(rates = persisted) }
             }
         }
         viewModelScope.launch {
-            val code = readCurrency()
+            val code = persistenceSeam<String?>(null) { readCurrency() }
             if (code != null && isSupportedCurrency(code)) {
                 _uiState.update { it.copy(currency = code) }
             }
         }
     }
+
+    /**
+     * Runs a storage seam, degrading to [fallback] when it fails.
+     *
+     * Cancellation is rethrown so structured concurrency still sees it; every
+     * other failure is a storage problem the screen can survive (defaults are
+     * already on screen). A failed write keeps the in-memory value, exactly
+     * like [com.yoesuv.tokencalculator.data.ExchangeRateStore]. No logging here:
+     * the unit-test runtime has no `android.util.Log` implementation, and the
+     * stores already describe their own failures at the data layer.
+     */
+    private suspend fun <T> persistenceSeam(fallback: T, block: suspend () -> T): T =
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            fallback
+        }
 
     // -- balance ---------------------------------------------------------
 
@@ -108,14 +132,14 @@ class CalculatorViewModel(
         _uiState.update { current ->
             if (current.currency == currency) current else current.copy(currency = currency)
         }
-        viewModelScope.launch { setCurrency(currency) }
+        viewModelScope.launch { persistenceSeam(Unit) { setCurrency(currency) } }
     }
 
     /** Part 04: catalog FX land here; empty table never wipes a cached rate. */
     fun onCatalogRatesLoaded(rates: ExchangeRates) {
         if (rates.isEmpty()) return
         _uiState.update { it.copy(rates = rates) }
-        viewModelScope.launch { persistRates(rates) }
+        viewModelScope.launch { persistenceSeam(Unit) { persistRates(rates) } }
     }
 
     // -- selection (forwarded to the shared store) -----------------------

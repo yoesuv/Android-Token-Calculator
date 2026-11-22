@@ -286,7 +286,8 @@ internal fun CalculatorTabletop(
                 .padding(
                     start = insetStart + 16.dp,
                     end = insetEnd + 16.dp,
-                    top = 12.dp,
+                    // Start below the physical hinge, not at its top edge.
+                    top = windowInfo.plan.tableHingeHeightDp.dp + 12.dp,
                     bottom = contentPadding.calculateBottomPadding() + 12.dp,
                 ),
             verticalArrangement = Arrangement.spacedBy(12.dp),

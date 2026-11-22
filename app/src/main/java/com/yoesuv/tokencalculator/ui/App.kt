@@ -1,5 +1,6 @@
 package com.yoesuv.tokencalculator.ui
 
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -9,7 +10,12 @@ import com.yoesuv.tokencalculator.adaptive.AppWindowInfoProvider
 import com.yoesuv.tokencalculator.navigation.AppNavHost
 import com.yoesuv.tokencalculator.navigation.InitialTarget
 import com.yoesuv.tokencalculator.ui.theme.ThemePreferenceStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.io.IOException
+
+private const val TAG = "App"
 
 @Composable
 fun App(
@@ -34,7 +40,21 @@ fun App(
                 darkTheme = darkTheme,
                 onToggleTheme = {
                     // Persist only on explicit user toggle (never write OS-derived mode).
-                    scope.launch { ThemePreferenceStore.setDarkTheme(context, !darkTheme) }
+                    // Read the latest saved value in the coroutine: `darkTheme` here
+                    // can be stale when taps outpace recomposition, which would
+                    // otherwise write the same value twice and lose a toggle.
+                    scope.launch {
+                        val current = ThemePreferenceStore.darkTheme(context).first() ?: darkTheme
+                        // DataStore disk I/O can fail; never let a preference write
+                        // take down the app. Other failures surface as before.
+                        try {
+                            ThemePreferenceStore.setDarkTheme(context, !current)
+                        } catch (e: IOException) {
+                            Log.w(TAG, "Failed to persist theme preference", e)
+                        } catch (e: CancellationException) {
+                            throw e
+                        }
+                    }
                 },
             )
         }

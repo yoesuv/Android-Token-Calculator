@@ -75,6 +75,16 @@ class TopBarHingeTest {
     }
 
     @Test
+    fun `mirroring a gap preserves its width and segment sizes`() {
+        val gap = TopBarHingeGap(startDp = 382, widthDp = 4)
+        // The raw gap sits 382 dp from the left edge of an 800 dp row; in RTL
+        // the same no-go band starts 800 - 386 = 414 dp from the visual start.
+        val mirrored = gap.mirrored(800)
+        assertEquals(TopBarHingeGap(startDp = 414, widthDp = 4), mirrored)
+        assertEquals(382, 800 - mirrored.endDp)
+    }
+
+    @Test
     fun `a degenerate density never divides by zero`() {
         val f = fold(PixelBounds(left = 796, top = 0, right = 804, bottom = 1600))
         assertNull(TopBarHinge.gap(f, 0f, contentWidthDp = 800, contentLeftInsetDp = 0))

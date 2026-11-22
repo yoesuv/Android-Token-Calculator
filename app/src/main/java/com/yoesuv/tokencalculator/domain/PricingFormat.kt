@@ -1,8 +1,5 @@
 package com.yoesuv.tokencalculator.domain
 
-import java.text.NumberFormat
-import java.util.Locale
-
 /** The em dash the Vite app renders for an unknown/unpublished value. */
 internal const val NOT_PUBLISHED = "—"
 
@@ -24,16 +21,16 @@ fun formatMoney(value: Double, currency: String): String {
     // jsNumberForm: the value is already exact (cents ÷ 100); a BigDecimal
     // round-trip would only re-round at the formatter, so the double is
     // handed to NumberFormat directly (its HALF_EVEN matches Intl).
-    val nf = NumberFormat.getInstance(Locale(config.locale))
-    nf.isGroupingUsed = true
-    nf.maximumFractionDigits = config.maxDecimals
-    nf.minimumFractionDigits = config.maxDecimals
+    // The formatter comes from the shared cache (cloned per call, already
+    // grouping with maxDecimals on both fraction bounds), so a price render
+    // does not repeat the locale-data lookup the balance display already pays.
+    //
     // Intl's currency style prints the symbol itself from CLDR data
     // ("Rp 16.500", "$1.00"). java.util.Currency knows only ISO codes and
     // has no symbol for catalog-defined currencies, so the registry's own
     // symbol is prepended and grouping handles the rest — same visual
     // output, no CLDR dependency.
-    return config.symbol + " " + nf.format(value)
+    return config.symbol + " " + config.numberFormat.format(value)
 }
 
 /**

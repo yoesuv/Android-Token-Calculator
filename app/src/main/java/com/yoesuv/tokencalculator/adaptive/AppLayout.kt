@@ -22,14 +22,18 @@ enum class AppLayoutMode { Stacked, TwoPane, Tabletop }
  * @param detailsWidthDp for [AppLayoutMode.TwoPane]: width of the trailing
  *   details pane in dp, or 0 when no details pane is shown. Always leaves at
  *   least [AppLayoutResolver.MIN_PANE_WIDTH_DP] for the list.
- * @param tableSplitDp for [AppLayoutMode.Tabletop]: y of the upper/lower panel
- *   split in dp (the hinge line).
+ * @param tableSplitDp for [AppLayoutMode.Tabletop]: y of the hinge's top edge
+ *   in dp; the upper panel ends here.
+ * @param tableHingeHeightDp for [AppLayoutMode.Tabletop]: height of the physical
+ *   hinge band in dp. The lower panel must start below this band, not on top
+ *   of it.
  */
 data class AppLayoutPlan(
     val mode: AppLayoutMode,
     val splitDp: Int = 0,
     val detailsWidthDp: Int = 0,
     val tableSplitDp: Int = 0,
+    val tableHingeHeightDp: Int = 0,
 )
 
 /**
@@ -132,7 +136,14 @@ object AppLayoutResolver {
                 val upperDp = pxToDp(fold.bounds.top)
                 val lowerDp = pxToDp(heightPx - fold.bounds.bottom)
                 if (upperDp >= MIN_TABLETOP_PANEL_DP && lowerDp >= MIN_TABLETOP_PANEL_DP) {
-                    return AppLayoutPlan(AppLayoutMode.Tabletop, tableSplitDp = upperDp)
+                    // A half-opened hinge occludes its full bounds: content
+                    // below the top edge is hidden until bounds.bottom.
+                    val hingeHeightDp = pxToDp(fold.bounds.bottom - fold.bounds.top)
+                    return AppLayoutPlan(
+                        AppLayoutMode.Tabletop,
+                        tableSplitDp = upperDp,
+                        tableHingeHeightDp = hingeHeightDp,
+                    )
                 }
                 return AppLayoutPlan(AppLayoutMode.Stacked)
             }

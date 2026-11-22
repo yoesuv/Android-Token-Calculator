@@ -1,7 +1,6 @@
 package com.yoesuv.tokencalculator.ui.screens.addmodels
 
 import androidx.lifecycle.ViewModel
-import com.yoesuv.tokencalculator.domain.CatalogContract
 import com.yoesuv.tokencalculator.ui.ModelSelectionStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,11 +28,6 @@ data class AddModelsUiState(
  * list is derived in the screen from the catalog (Part 04: shared catalog).
  */
 class AddModelsViewModel : ViewModel() {
-    companion object {
-        /** Mirrors [CatalogContract.MAX_SELECTED] for the Done label. */
-        const val MAX_SELECTED = CatalogContract.MAX_SELECTED
-    }
-
     private val _uiState = MutableStateFlow(AddModelsUiState())
     val uiState: StateFlow<AddModelsUiState> = _uiState.asStateFlow()
 

@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -110,11 +111,13 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
             _reloadKey.collect { runFetch() }
         }
         // Auto-hide the limit notice shortly after the last blocked attempt
-        // (Vite effect keyed on `limitAlertKey`): each new non-zero counter
-        // value restarts the 4s timer, and a key change cancels the previous
-        // one — so rapid rejections keep the notice up until the last try.
+        // (Vite effect keyed on `limitAlertKey`): each new counter value
+        // restarts the 4s timer. [collectLatest] is what makes that true — a
+        // plain `collect` would suspend inside `delay`, conflate every
+        // rejection that arrives meanwhile, and hide the notice 4s after the
+        // *first* try instead of the last one.
         viewModelScope.launch {
-            _selection.collect { state ->
+            _selection.collectLatest { state ->
                 if (state.alerts != 0) {
                     delay(NOTICE_TIMEOUT_MS)
                     dispatch(SelectionAction.HideNotice)
@@ -151,11 +154,14 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
             _selection.update { ModelSelectionReducer.reduce(it, SelectionAction.Prune(allowed)) }
             // First successful load pre-selects the primary (display row 0) —
             // the same model as the first card in the picker grid. The flag is
-            // written here, not inside the reducer, which stays pure.
+            // written here, not inside the reducer, which stays pure — and only
+            // once a primary id actually exists: an empty (but valid) catalog
+            // must not latch it, or a later non-empty load would never fill
+            // display row 0.
             if (!defaulted) {
-                defaulted = true
                 val primaryId = loaded.models.firstOrNull()?.id
                 if (primaryId != null) {
+                    defaulted = true
                     _selection.update {
                         ModelSelectionReducer.reduce(it, SelectionAction.FillDefault(primaryId))
                     }

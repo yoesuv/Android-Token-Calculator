@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
@@ -26,7 +26,10 @@ fun AppNavHost(
     modifier: Modifier = Modifier,
 ) {
     val navController = rememberNavController()
-    var initialTargetApplied by rememberSaveable { mutableStateOf(false) }
+    // One-shot per composition, not per saved state: a saved `true` would skip
+    // a deep link after process death even though MainActivity re-resolves the
+    // launch intent and the NavController starts at Calculator again.
+    var initialTargetApplied by remember { mutableStateOf(false) }
     LaunchedEffect(initialTarget) {
         if (!initialTargetApplied) {
             initialTargetApplied = true

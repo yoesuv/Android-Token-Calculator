@@ -115,8 +115,8 @@ fun AdaptiveCalculatorTopBar(
     val safeInsets = WindowInsets.safeDrawing.only(
         WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
     )
-    // Hinge bounds are absolute window pixels; the bar's content box starts
-    // after the left inset and its own padding, so rebase onto that.
+    // Hinge bounds are absolute left-based window pixels; the bar's content
+    // box starts after the left inset and its own padding, so rebase onto that.
     val contentLeftInsetDp = with(density) {
         safeInsets.getLeft(this, layoutDirection).toDp().value.toInt() +
             BarHorizontalPadding.value.toInt()
@@ -152,18 +152,20 @@ fun AdaptiveCalculatorTopBar(
             // Measure the real width instead of trusting the size class: cutouts,
             // insets and multi-window shrink it below what the class implies.
             val contentWidthDp = (maxWidth - BarHorizontalPadding * 2).value.toInt().coerceAtLeast(0)
-            val hinge = remember(contentWidthDp, windowInfo.fold, layoutDirection) {
-                if (layoutDirection == LayoutDirection.Ltr) {
-                    TopBarHinge.gap(
-                        fold = windowInfo.fold,
-                        density = windowInfo.density,
-                        contentWidthDp = contentWidthDp,
-                        contentLeftInsetDp = contentLeftInsetDp,
-                    )
-                } else {
-                    // Hinge bounds are absolute left-based pixels; splitting an
-                    // RTL row from them would mirror the segments. Keep one row.
-                    null
+            val hinge = remember(
+                contentWidthDp,
+                windowInfo.fold,
+                windowInfo.density,
+                contentLeftInsetDp,
+                layoutDirection,
+            ) {
+                TopBarHinge.gap(
+                    fold = windowInfo.fold,
+                    density = windowInfo.density,
+                    contentWidthDp = contentWidthDp,
+                    contentLeftInsetDp = contentLeftInsetDp,
+                )?.let { raw ->
+                    if (layoutDirection == LayoutDirection.Ltr) raw else raw.mirrored(contentWidthDp)
                 }
             }
 
@@ -188,29 +190,48 @@ fun AdaptiveCalculatorTopBar(
                     // Weights are proportional to each segment's real dp width and
                     // the hinge is a fixed spacer, so start + hinge + right ==
                     // contentWidthDp exactly: each segment lands on its real width.
-                    Box(
-                        modifier = Modifier.weight(hinge.startDp.toFloat().coerceAtLeast(1f)),
-                        contentAlignment = Alignment.CenterStart,
-                    ) { title() }
-                    Spacer(Modifier.width(hinge.widthDp.dp))
-                    Row(
-                        modifier = Modifier.weight(
-                            (contentWidthDp - hinge.endDp).toFloat().coerceAtLeast(1f),
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(ActionGap),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Spacer(Modifier.weight(1f))
-                        BarActions(
-                            fontScale = fontScale,
-                            widthSizeClass = windowInfo.sizeClass.widthSizeClass,
-                            availableDp = (contentWidthDp - hinge.endDp).coerceAtLeast(0),
-                            currencyCode = currencyCode,
-                            onCurrencyChanged = onCurrencyChanged,
-                            darkTheme = darkTheme,
-                            onToggleTheme = onToggleTheme,
-                            onOpenAbout = onOpenAbout,
-                        )
+                    // In RTL the visual order is actions (left) | hinge | title
+                    // (right), so the segment weights swap along with the content.
+                    val isRtl = layoutDirection == LayoutDirection.Rtl
+                    val startSegmentDp = hinge.startDp
+                    val endSegmentDp = (contentWidthDp - hinge.endDp).coerceAtLeast(0)
+                    val leadingWeight = (if (isRtl) endSegmentDp else startSegmentDp)
+                        .toFloat().coerceAtLeast(1f)
+                    val trailingWeight = (if (isRtl) startSegmentDp else endSegmentDp)
+                        .toFloat().coerceAtLeast(1f)
+                    val titleBox: @Composable () -> Unit = {
+                        Box(
+                            modifier = Modifier.weight(leadingWeight),
+                            contentAlignment = Alignment.CenterStart,
+                        ) { title() }
+                    }
+                    val actionsRow: @Composable () -> Unit = {
+                        Row(
+                            modifier = Modifier.weight(trailingWeight),
+                            horizontalArrangement = Arrangement.spacedBy(ActionGap),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Spacer(Modifier.weight(1f))
+                            BarActions(
+                                fontScale = fontScale,
+                                widthSizeClass = windowInfo.sizeClass.widthSizeClass,
+                                availableDp = endSegmentDp,
+                                currencyCode = currencyCode,
+                                onCurrencyChanged = onCurrencyChanged,
+                                darkTheme = darkTheme,
+                                onToggleTheme = onToggleTheme,
+                                onOpenAbout = onOpenAbout,
+                            )
+                        }
+                    }
+                    if (isRtl) {
+                        actionsRow()
+                        Spacer(Modifier.width(hinge.widthDp.dp))
+                        titleBox()
+                    } else {
+                        titleBox()
+                        Spacer(Modifier.width(hinge.widthDp.dp))
+                        actionsRow()
                     }
                 } else {
                     Box(

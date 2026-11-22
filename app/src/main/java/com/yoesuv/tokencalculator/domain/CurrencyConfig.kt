@@ -34,11 +34,20 @@ data class CurrencyConfig(
     /** Keyboard hint for the balance input: digits only vs. digits + one decimal. */
     val isDecimalKeyboard: Boolean,
 ) {
+    /**
+     * [locale] resolved as a BCP 47 tag. Never `Locale(locale)`: that
+     * constructor treats the whole tag as a *language*, so `"id-ID"` becomes
+     * the language `"id-id"`, matches no CLDR data, and silently formats IDR
+     * with the device locale's separators (`15,000` instead of `15.000`).
+     */
+    val numberLocale: Locale
+        get() = Locale.forLanguageTag(locale)
+
     /** Locale grouping/decimal separators read from the formatter itself, not assumed. */
     val groupSeparator: String
-        get() = NumberSeparators.group(locale)
+        get() = NumberSeparators.group(this)
     val decimalSeparator: String
-        get() = NumberSeparators.decimal(locale)
+        get() = NumberSeparators.decimal(this)
 
     /** Plain number formatter for the balance display (the symbol prefix renders separately). */
     val numberFormat: NumberFormat
@@ -195,9 +204,21 @@ fun formatBalanceForDisplay(balance: String, code: String): String {
  * `String(number)` does: `17920.0` → `"17920"`, `1.0` → `"1"`, `179.2` →
  * `"179.2"`. Stored balance strings must compare like the Vite ones, so whole
  * amounts never carry a trailing `.0`.
+ *
+ * The range check is not redundant with the equality check: `toLong()`
+ * saturates at [Long.MAX_VALUE] for anything at or above 2^63, and that
+ * saturated value rounds back to 2^63 — so `2^63` alone would pass the equality
+ * test and print `…807` for `…808`.
  */
 private fun jsNumber(x: Double): String =
-    if (x.isFinite() && x == x.toLong().toDouble()) x.toLong().toString() else x.toString()
+    if (x.isFinite() && x >= -LONG_CEILING && x < LONG_CEILING && x == x.toLong().toDouble()) {
+        x.toLong().toString()
+    } else {
+        x.toString()
+    }
+
+/** 2^63 as a `Double`: the exclusive upper / inclusive lower bound of exact `Long` conversion. */
+private const val LONG_CEILING = 9.223372036854776E18
 
 /**
  * Keep raw user input valid for the selected currency while editing (Vite
@@ -218,7 +239,8 @@ fun sanitizeBalanceInput(raw: String, code: String): String {
     if (raw.any { it == '-' || it == '\u2212' }) return ""
     // Drop a leading label a paste may carry ("Rp ", "$"). Stripped from the
     // front only, so punctuation between digits (e.g. "12:30") is never merged
-    // into a larger number; a leading "." is kept so ".50" stays 0.50, not 50.
+    // into a larger number; a leading "." is kept so a pasted ".50" stays 0.50
+    // instead of collapsing to 50 (see validateNumericSeparators).
     var value = raw.replaceFirst(Regex("^[^0-9.]+"), "")
     if (!validateNumericSeparators(value, config)) return ""
     if (config.groupSeparator.isNotEmpty()) {
@@ -230,11 +252,16 @@ fun sanitizeBalanceInput(raw: String, code: String): String {
     val trimmed =
         if (config.maxDecimals == 0) Regex("^\\d*").find(value)?.value
         else Regex("^\\d*\\.?\\d{0,${config.maxDecimals}}").find(value)?.value
-    if (trimmed.isNullOrBlank()) return ""
+    // A bare separator (".") matches the precision regex but is not a number.
+    if (trimmed.isNullOrBlank() || trimmed.none { it.isDigit() }) return ""
+    // A trailing separator ("12.") is kept on purpose: it is the keystroke the
+    // user just typed, and stripping it would swallow the dot before the first
+    // fraction digit arrives ("12." → "12" → "125"). It parses as a whole number.
     // Past the currency's safe ceiling `Double` cannot represent it (it would
     // overflow to Infinity and take the derived token count with it), so
     // reject rather than render the symbol for infinity.
-    if (!(trimmed.toDouble() <= maxSafeBalance(code))) return ""
+    val amount = trimmed.toDoubleOrNull() ?: return ""
+    if (!(amount <= maxSafeBalance(code))) return ""
     return trimmed
 }
 
@@ -259,8 +286,13 @@ private fun validateNumericSeparators(raw: String, config: CurrencyConfig): Bool
         if (group.isNotEmpty() && fractionalPart.contains(group)) return false
     }
     // Without a group separator the integer part must still be a plain digit
-    // run; otherwise a malformed paste like `12a.345` silently truncates.
-    if (group.isEmpty() || !integerPart.contains(group)) return Regex("^\\d+$").matches(integerPart)
+    // run; otherwise a malformed paste like `12a.345` silently truncates. An
+    // empty integer part is allowed only when a fractional part follows, so a
+    // pasted `.50` is read as 0.50 rather than rejected.
+    if (group.isEmpty() || !integerPart.contains(group)) {
+        if (fractionalPart != null && integerPart.isEmpty()) return true
+        return Regex("^\\d+$").matches(integerPart)
+    }
     val segments = integerPart.split(group)
     // Most-significant group: 1-3 digits; every following group: exactly 3.
     if (!Regex("^\\d{1,3}$").matches(segments.first())) return false
@@ -277,31 +309,51 @@ private fun validateNumericSeparators(raw: String, config: CurrencyConfig): Bool
 private object NumberSeparators {
     private val cache = HashMap<String, Pair<String, String>>()
 
-    private fun forLocale(locale: String): Pair<String, String> =
-        cache.getOrPut(locale) {
-            // Grouping is read from the formatter itself: "1,000,000" → ",",
-            // "1.000.000" → "." — never assumed per locale.
-            val grouped = NumberFormat.getInstance(Locale(locale)).format(1_000_000)
-            val group = grouped.removePrefix("1").substring(0, 1)
-            val decimal =
-                (NumberFormat.getInstance(Locale(locale)) as DecimalFormat)
-                    .decimalFormatSymbols.decimalSeparator.toString()
-            group to decimal
+    private fun forConfig(config: CurrencyConfig): Pair<String, String> =
+        synchronized(cache) {
+            cache.getOrPut(config.code) {
+                // Both marks are read from the formatter's own symbols rather
+                // than sliced out of a formatted sample: a formatted sample
+                // cannot report "this locale does not group" (its leading digits
+                // would be mistaken for a separator), depends on the sign and
+                // digit shape of the probe value, and breaks for non-Latin
+                // digits. A formatter that never groups has no group mark to
+                // re-read from a paste either, so it reports none.
+                val nf = NumberFormat.getInstance(config.numberLocale) as DecimalFormat
+                val symbols = nf.decimalFormatSymbols
+                val group =
+                    if (nf.isGroupingUsed && nf.groupingSize > 0) {
+                        symbols.groupingSeparator.toString()
+                    } else {
+                        ""
+                    }
+                group to symbols.decimalSeparator.toString()
+            }
         }
 
-    fun group(locale: String): String = forLocale(locale).first
-    fun decimal(locale: String): String = forLocale(locale).second
+    fun group(config: CurrencyConfig): String = forConfig(config).first
+    fun decimal(config: CurrencyConfig): String = forConfig(config).second
 }
 
 private object NumberFormatCache {
     private val cache = HashMap<String, NumberFormat>()
 
+    /**
+     * A `NumberFormat` is mutable and not thread-safe, so the cached instance
+     * is never handed out: callers get a clone. The clone keeps the pattern,
+     * symbols and fraction digits configured below, but its internal
+     * `DigitList`/`FieldPosition` scratch state belongs to that one caller.
+     * Mutating the cached original instead would corrupt it for every later
+     * reader.
+     */
     fun get(config: CurrencyConfig): NumberFormat =
-        cache.getOrPut(config.code) {
-            val nf = NumberFormat.getInstance(Locale(config.locale))
-            nf.isGroupingUsed = true
-            nf.maximumFractionDigits = config.maxDecimals
-            nf.minimumFractionDigits = config.maxDecimals
-            nf
-        }
+        synchronized(cache) {
+            cache.getOrPut(config.code) {
+                val nf = NumberFormat.getInstance(config.numberLocale)
+                nf.isGroupingUsed = true
+                nf.maximumFractionDigits = config.maxDecimals
+                nf.minimumFractionDigits = config.maxDecimals
+                nf
+            }
+        }.clone() as NumberFormat
 }

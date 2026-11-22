@@ -146,4 +146,44 @@ class CalculatorViewModelTest {
         vm.onAboutDismissed()
         assertFalse(vm.uiState.value.isAboutSheetOpen)
     }
+
+    // -- persistence failure isolation (best-effort seams) -----------------
+
+    @Test
+    fun `a throwing rates read keeps the in-memory default table`() {
+        val vm = CalculatorViewModel(
+            readPersistedRates = { error("corrupt preferences") },
+        )
+        assertEquals(emptyMap<String, Double>(), vm.uiState.value.rates)
+        // The screen still works: the amount is editable after the failure.
+        vm.onBalanceTextChanged("42")
+        assertEquals("42", vm.uiState.value.balanceInput)
+    }
+
+    @Test
+    fun `a throwing currency read keeps the default currency`() {
+        val vm = CalculatorViewModel(
+            readCurrency = { error("disk evicted") },
+        )
+        assertEquals("IDR", vm.uiState.value.currency)
+    }
+
+    @Test
+    fun `a throwing currency write does not undo the in-memory choice`() {
+        val vm = CalculatorViewModel(
+            setCurrency = { error("read-only storage") },
+        )
+        vm.onCurrencyChanged("USD")
+        // The UI stays on the currency the user picked; only the cache missed.
+        assertEquals("USD", vm.uiState.value.currency)
+    }
+
+    @Test
+    fun `a throwing rates write keeps the fresh table`() {
+        val vm = CalculatorViewModel(
+            persistRates = { error("read-only storage") },
+        )
+        vm.onCatalogRatesLoaded(mapOf("IDR" to 17_920.0))
+        assertEquals(mapOf("IDR" to 17_920.0), vm.uiState.value.rates)
+    }
 }

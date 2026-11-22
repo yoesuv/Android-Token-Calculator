@@ -7,6 +7,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.yoesuv.tokencalculator.domain.ExchangeRates
 import com.yoesuv.tokencalculator.domain.isSupportedCurrency
 import com.yoesuv.tokencalculator.domain.isUsableRate
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -47,6 +48,10 @@ object ExchangeRateStore {
                 rates[currency] = value as Double
             }
             rates
+        } catch (e: CancellationException) {
+            // Cancellation is not a storage failure: rethrow so structured
+            // concurrency sees it, instead of degrading to an empty table.
+            throw e
         } catch (e: Exception) {
             // Storage unavailable or corrupt: fall back to the registry defaults.
             emptyMap()
@@ -70,6 +75,10 @@ object ExchangeRateStore {
                     prefs[rateKey(code)] = value
                 }
             }
+        } catch (e: CancellationException) {
+            // Cancellation is not an I/O failure: rethrow rather than
+            // reporting success for a write that never happened.
+            throw e
         } catch (e: Exception) {
             // Keep the in-memory rate table; nothing else depends on the cache.
         }

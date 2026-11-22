@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -389,7 +390,13 @@ private fun PriceEditor(
     onSave: (cents: Double) -> Unit,
     onCancel: () -> Unit,
 ) {
-    var draft by remember { mutableStateOf(editablePriceText(model, kind, fx)) }
+    // Keyed so a different model, price slot or currency re-prefills the field:
+    // without the keys the editor would keep showing the previous price (and
+    // Save would write it to the newly opened slot). rememberSaveable, not
+    // remember, so rotating while editing keeps the user's typed draft.
+    var draft by rememberSaveable(model.id, kind, fx.currency) {
+        mutableStateOf(editablePriceText(model, kind, fx))
+    }
     val parsed = parsePriceInput(draft, fx.currency)
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -398,8 +405,12 @@ private fun PriceEditor(
 
     fun save() {
         val value = parsed ?: return
+        // Null = the amount is too large to store as cents (see
+        // centsFromDisplayPrice); leave the editor open rather than save a
+        // silently wrong price.
+        val cents = centsFromDisplayPrice(value, fx) ?: return
         focusManager.clearFocus(force = true)
-        onSave(centsFromDisplayPrice(value, fx))
+        onSave(cents)
     }
 
     Column(

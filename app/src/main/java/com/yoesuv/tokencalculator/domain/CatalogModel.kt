@@ -118,6 +118,15 @@ data class CatalogModel(
 private fun isRate(value: Any?): Boolean =
     value is Number && value.toDouble().isFinite() && value.toDouble() >= 0
 
+/**
+ * A published `max` must be a *positive* number of tokens. Unlike a price,
+ * where `0` is a real free rate, a max-output of `0` describes a model that
+ * can emit nothing — a broken row, not a cheap one. Kept separate from
+ * [isRate] so the price columns keep accepting their legitimate zero.
+ */
+private fun isPositiveAmount(value: Any?): Boolean =
+    value is Number && value.toDouble().isFinite() && value.toDouble() > 0
+
 /** Cache is the one optional rate: no cache rate means free cache reads by policy. */
 private fun isOptionalRate(value: Any?): Boolean = value == null || isRate(value)
 
@@ -168,8 +177,8 @@ fun validateCatalogRows(data: Any?): List<ApiModel> {
         val max = map["max"]
         val modalities = map["modalities"]
         if (
-            context == null || !context.toDouble().isFinite() ||
-            !(max == null || isRate(max)) ||
+            context == null || !context.toDouble().isFinite() || context.toDouble() <= 0 ||
+            !(max == null || isPositiveAmount(max)) ||
             modalities !is List<*> || modalities.any { it !is String }
         ) {
             throw CatalogParseException(
@@ -215,7 +224,9 @@ private fun apiModelFrom(map: Map<*, *>): ApiModel {
         modalities = (map["modalities"] as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
         cutoff = timestamp(map["cutoff"]),
         released = timestamp(map["released"]),
-        currency = map["currency"] as? List<Map<String, Any?>>,
+        currency = (map["currency"] as? List<*>)
+            ?.filterIsInstance<Map<String, Any?>>()
+            ?.ifEmpty { null },
     )
 }
 
@@ -296,7 +307,7 @@ fun toCatalogModels(models: List<ApiModel>): List<CatalogModel> = models.map(::t
 fun sortForDisplay(models: List<CatalogModel>): List<CatalogModel> =
     models.sortedWith(compareBy(DISPLAY_ORDER) { it.fullName })
 
-private val DISPLAY_ORDER = java.text.Collator.getInstance()
+private val DISPLAY_ORDER = java.text.Collator.getInstance(java.util.Locale.ROOT)
 
 /**
  * Collect the FX figures out of one row's `currency` entry. Defensive by

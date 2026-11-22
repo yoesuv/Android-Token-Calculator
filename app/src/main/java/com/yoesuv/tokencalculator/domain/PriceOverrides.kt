@@ -1,7 +1,6 @@
 package com.yoesuv.tokencalculator.domain
 
 import java.text.NumberFormat
-import java.util.Locale
 import kotlin.math.roundToLong
 
 /**
@@ -50,9 +49,22 @@ typealias PriceOverrideMap = Map<String, PriceOverrides>
  * active currency becomes US cents per 1M **at the same rate the display
  * uses**, so typing back the number on screen returns the same price (Vite
  * `centsFromDisplayPrice`). Rounded to 1e-6 cents to drop float noise.
+ *
+ * Returns null when the figure cannot be represented as cents: `roundToLong()`
+ * *saturates* at [Long.MAX_VALUE] instead of failing, and the sanitizer only
+ * bounds the typed amount at `maxSafeBalance` (≈9.007e15) — `×100×1e6` from
+ * there is ~9e23, already past the limit — so an unchecked paste would save a
+ * price silently ~1e6× too small rather than being refused.
  */
-fun centsFromDisplayPrice(perMillion: Double, fx: Fx): Double =
-    ((perMillion / ratePerUSD(fx)) * 100 * 1e6).roundToLong() / 1e6
+fun centsFromDisplayPrice(perMillion: Double, fx: Fx): Double? {
+    if (!perMillion.isFinite() || perMillion < 0) return null
+    val cents = (perMillion / ratePerUSD(fx)) * 100 * 1e6
+    if (!cents.isFinite() || cents >= CENTS_CEILING) return null
+    return cents.roundToLong() / 1e6
+}
+
+/** 2^63 as a `Double`: the first cents value `Long` can no longer hold exactly. */
+private const val CENTS_CEILING = 9.223372036854776E18
 
 /**
  * Parse a price typed into the editor. Uses the same locale rules as the
@@ -78,7 +90,7 @@ fun editablePriceText(model: PricedModel, kind: PriceKind, fx: Fx): String {
     val usd = Pricing.pricePerMillionUSD(model, kind)
     val price = usd * ratePerUSD(fx)
     val config = currencyConfig(fx.currency)
-    val nf = NumberFormat.getInstance(Locale(config.locale))
+    val nf = NumberFormat.getInstance(config.numberLocale)
     nf.isGroupingUsed = false
     nf.maximumFractionDigits = config.maxDecimals
     nf.minimumFractionDigits = 0

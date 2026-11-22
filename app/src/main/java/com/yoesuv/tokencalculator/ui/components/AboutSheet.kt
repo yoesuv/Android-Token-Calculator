@@ -1,5 +1,6 @@
 package com.yoesuv.tokencalculator.ui.components
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
@@ -213,16 +214,19 @@ private fun DisclaimerCard(title: String, body: String) {
 @Composable
 private fun AboutLinkButton(label: String, url: String, iconRes: Int) {
     val context = LocalContext.current
+    val noBrowserMessage = stringResource(R.string.about_no_browser)
     FilledTonalButton(
         onClick = {
-            runCatching {
+            try {
                 context.startActivity(
                     Intent(Intent.ACTION_VIEW, Uri.parse(url)),
                 )
-            }.onFailure {
+            } catch (_: ActivityNotFoundException) {
+                // Only a missing browser is expected; other runtime failures
+                // should surface instead of being silently swallowed.
                 Toast.makeText(
                     context,
-                    context.getString(R.string.about_no_browser),
+                    noBrowserMessage,
                     Toast.LENGTH_LONG,
                 ).show()
             }

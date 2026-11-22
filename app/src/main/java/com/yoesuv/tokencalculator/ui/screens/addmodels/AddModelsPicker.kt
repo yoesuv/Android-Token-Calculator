@@ -532,6 +532,10 @@ fun SelectionProgress(
     maxSelected: Int,
     modifier: Modifier = Modifier,
 ) {
+    // Clamped: a selection restored from an older build (or a preview/test that
+    // hand-builds the state) can carry more ids than today's cap, and a raw
+    // count would fill no dot past the last slot while reading "6 of 5".
+    val visibleCount = selectedCount.coerceAtMost(maxSelected).coerceAtLeast(0)
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -544,7 +548,7 @@ fun SelectionProgress(
                         .size(6.dp)
                         .clip(CircleShape)
                         .background(
-                            color = if (index < selectedCount) {
+                            color = if (index < visibleCount) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.outlineVariant
@@ -554,7 +558,7 @@ fun SelectionProgress(
             }
         }
         Text(
-            text = stringResource(R.string.selected_counter, selectedCount, maxSelected),
+            text = stringResource(R.string.selected_counter, visibleCount, maxSelected),
             style = MonoSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

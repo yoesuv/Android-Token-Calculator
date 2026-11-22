@@ -53,13 +53,12 @@ data class ModelCardEnv(
 
 /**
  * Where one model's coverage sits inside the selected comparison set.
- * [fraction] (0..1) drives the coverage bar.
+ *
+ * Carries both halves of the answer: [result] is what the card prints and
+ * [fraction] (0..1) is what its bar draws. They come from the same
+ * `Pricing.coverageFor` call, so the number and the bar can never disagree.
  */
-data class CoverageShare(val fraction: Float) {
-    companion object {
-        val None = CoverageShare(fraction = 0f)
-    }
-}
+data class CoverageShare(val result: CoverageResult, val fraction: Float)
 
 /**
  * Compares estimated coverage across the selected models (Option A "compare" list).
@@ -79,15 +78,32 @@ fun comparisonShares(
         .maxOfOrNull { it.tokens }
         ?.toDouble()
         ?: 0.0
-    return results.mapValues { (_, result) ->
-        val fraction = when (result) {
-            CoverageResult.Unlimited -> 1f
-            is CoverageResult.Paid ->
-                if (finiteMax > 0.0) (result.tokens.toDouble() / finiteMax).toFloat().coerceIn(0f, 1f) else 0f
-            CoverageResult.Unavailable -> 0f
-        }
-        CoverageShare(fraction = fraction)
+    return results.mapValues { (_, result) -> shareOf(result, finiteMax) }
+}
+
+/**
+ * The share for a card rendered outside a comparison set (a preview, or a
+ * lone card). Vite's `coverageBaselineTokens` makes a single priced slot its
+ * own leader, so its bar reads full rather than an arbitrary stub.
+ */
+fun coverageShareFor(
+    model: CatalogModel,
+    balanceUsd: Double,
+    mix: UsageMix,
+): CoverageShare {
+    val result = Pricing.coverageFor(balanceUsd, model, mix)
+    val baselineTokens = (result as? CoverageResult.Paid)?.tokens?.toDouble() ?: 0.0
+    return shareOf(result, baselineTokens)
+}
+
+private fun shareOf(result: CoverageResult, finiteMax: Double): CoverageShare {
+    val fraction = when (result) {
+        CoverageResult.Unlimited -> 1f
+        is CoverageResult.Paid ->
+            if (finiteMax > 0.0) (result.tokens.toDouble() / finiteMax).toFloat().coerceIn(0f, 1f) else 0f
+        CoverageResult.Unavailable -> 0f
     }
+    return CoverageShare(result = result, fraction = fraction)
 }
 
 /**
@@ -120,8 +136,12 @@ fun ModelCard(
     val headerGap = if (compact) 10.dp else 14.dp
     // Accessible per-model label per Part 06 ("such as Remove Model A").
     val removeLabel = stringResource(R.string.remove_model_name, model.displayName)
-    val share = env.coverageShares[model.id] ?: CoverageShare.None
-    val coverage = Pricing.coverageFor(env.balanceUsd, model, env.usageMix)
+    // The share map already carries the CoverageResult it was built from, so the
+    // printed value and the bar come from one computation. A card rendered with
+    // no comparison set (preview, standalone) prices itself instead of showing 0.
+    val share = env.coverageShares[model.id]
+        ?: coverageShareFor(model, env.balanceUsd, env.usageMix)
+    val coverage = share.result
     val shape = RoundedCornerShape(16.dp)
     ElevatedCard(
         onClick = onOpenDetails,

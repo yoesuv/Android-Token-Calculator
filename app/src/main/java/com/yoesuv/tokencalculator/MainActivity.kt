@@ -30,8 +30,12 @@ class MainActivity : ComponentActivity() {
             // preference only inside App() made the splash follow the system
             // theme and visibly flip when App appeared.
             val systemDark = isSystemInDarkTheme()
-            val savedTheme by ThemePreferenceStore.darkTheme(applicationContext)
-                .collectAsState(initial = null)
+            // Hoisted into `remember`: the store builds a new Flow on every
+            // call, and `collectAsState` keys its subscription on that
+            // instance — an inline Flow would re-collect and reset to the
+            // `initial = null` fallback whenever this block re-executes.
+            val themeFlow = remember { ThemePreferenceStore.darkTheme(applicationContext) }
+            val savedTheme by themeFlow.collectAsState(initial = null)
             val darkTheme = savedTheme ?: systemDark
 
             TokenCalculatorTheme(darkTheme = darkTheme) {

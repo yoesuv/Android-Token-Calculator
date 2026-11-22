@@ -84,8 +84,15 @@ object ModelSelectionReducer {
 
         is SelectionAction.FillDefault ->
             // First successful load pre-selects the primary; a selection
-            // already made by an earlier load wins over re-filling it.
-            if (state.ids.isNotEmpty()) state else state.copy(ids = listOf(action.id))
+            // already made by an earlier load wins over re-filling it. The
+            // catalog-membership check mirrors Toggle: a default handed over
+            // from a superseded load must not become a stray id that is
+            // invisible in `selectedModels` yet still consumes a slot.
+            when {
+                state.ids.isNotEmpty() -> state
+                action.id !in state.catalogIds -> state
+                else -> state.copy(ids = listOf(action.id))
+            }
 
         SelectionAction.HideNotice -> state.copy(alerts = 0)
     }

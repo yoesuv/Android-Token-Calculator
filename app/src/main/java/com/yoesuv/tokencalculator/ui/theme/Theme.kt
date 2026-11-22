@@ -5,21 +5,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.accent
 import com.yoesuv.tokencalculator.ui.theme.AppTokens.background
-import com.yoesuv.tokencalculator.ui.theme.AppTokens.border
 import com.yoesuv.tokencalculator.ui.theme.AppTokens.cardSurface
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.coverageSurface
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.fieldOutline
 import com.yoesuv.tokencalculator.ui.theme.AppTokens.foreground
 import com.yoesuv.tokencalculator.ui.theme.AppTokens.headingForeground
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.iconChipWarmBg
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.iconChipWarmFg
 import com.yoesuv.tokencalculator.ui.theme.AppTokens.mutedForeground
 import com.yoesuv.tokencalculator.ui.theme.AppTokens.mutedSurface
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.onAccent
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.onCoverageSurface
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.onSecondaryContainer
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.onWarmAccent
 import com.yoesuv.tokencalculator.ui.theme.AppTokens.panel
+import com.yoesuv.tokencalculator.ui.theme.AppTokens.secondaryContainer
 import com.yoesuv.tokencalculator.ui.theme.AppTokens.subtleBorder
 import com.yoesuv.tokencalculator.ui.theme.AppTokens.subtleSurface
-import com.yoesuv.tokencalculator.ui.theme.AppTokens.coverageSurface
-import com.yoesuv.tokencalculator.ui.theme.AppTokens.onCoverageSurface
-import com.yoesuv.tokencalculator.ui.theme.AppTokens.secondaryContainer
-import com.yoesuv.tokencalculator.ui.theme.AppTokens.onSecondaryContainer
 
 /**
  * Material 3 schemes built exclusively from the Vite palette in [AppTokens] —
@@ -28,21 +32,20 @@ import com.yoesuv.tokencalculator.ui.theme.AppTokens.onSecondaryContainer
  * extension properties in AppTokens.kt resolve against.
  */
 internal val DarkTokenScheme = darkColorScheme(
-    primary = Color(0xFFFF788D),        // accent
-    onPrimary = Color(0xFF191816),      // background
-    secondary = Color(0xFFD99C88),      // warm icon-chip foreground
-    onSecondary = Color(0xFF3A2B24),
+    primary = accent.dark,                 // accent
+    onPrimary = onAccent.dark,             // reads on the dark pink
+    secondary = iconChipWarmFg.dark,       // warm icon-chip foreground
+    onSecondary = iconChipWarmBg.dark,
     background = background.dark,
     onBackground = foreground.dark,
-    surface = panel.dark,               // cards, app bar, popovers
+    surface = panel.dark,                  // cards, app bar, popovers
     onSurface = headingForeground.dark,
     surfaceVariant = subtleSurface.dark,
     onSurfaceVariant = mutedForeground.dark,
     // Field and control outlines must stay visible against BOTH the input fill
-    // (#1B1A18) and a card, so `outline` is a light warm gray (3.3:1 on a card,
-    // 2.3:1 on the fill) instead of the palette's #34322D, which read as
-    // ~1.2:1 and made every text field look borderless in dark mode.
-    outline = Color(0xFF7A7164),
+    // (#1B1A18) and a card — see [fieldOutline] for why dark is lighter than
+    // the palette's #34322D.
+    outline = fieldOutline.dark,
     outlineVariant = subtleBorder.dark,
     // Dark cards sit on `cardSurface`, not on `surfaceContainerLow` (which is
     // the page canvas here, i.e. no lift at all).
@@ -61,24 +64,24 @@ internal val DarkTokenScheme = darkColorScheme(
     secondaryContainer = secondaryContainer.dark,
     onSecondaryContainer = onSecondaryContainer.dark,
     // Warm brand tone for warning/notice surfaces (About disclaimer card).
-    tertiary = AppTokens.iconChipWarmFg.dark,
-    onTertiary = Color(0xFF3A2B24),
-    tertiaryContainer = AppTokens.iconChipWarmBg.dark,
-    onTertiaryContainer = Color(0xFFF5E9E3),
+    tertiary = iconChipWarmFg.dark,
+    onTertiary = onWarmAccent.dark,
+    tertiaryContainer = iconChipWarmBg.dark,
+    onTertiaryContainer = onSecondaryContainer.dark,
 )
 
 internal val LightTokenScheme = lightColorScheme(
-    primary = Color(0xFFBF3652),        // accent
-    onPrimary = Color(0xFFFFFFFF),
-    secondary = Color(0xFFB56D59),      // warm icon-chip foreground
-    onSecondary = Color(0xFFF5E9E3),
+    primary = accent.light,                // accent
+    onPrimary = onAccent.light,
+    secondary = iconChipWarmFg.light,      // warm icon-chip foreground
+    onSecondary = iconChipWarmBg.light,
     background = background.light,
     onBackground = foreground.light,
     surface = panel.light,
     onSurface = headingForeground.light,
     surfaceVariant = subtleSurface.light,
     onSurfaceVariant = mutedForeground.light,
-    outline = border.light,
+    outline = fieldOutline.light,
     outlineVariant = subtleBorder.light,
     surfaceDim = background.light,
     surfaceBright = panel.light,
@@ -95,10 +98,10 @@ internal val LightTokenScheme = lightColorScheme(
     secondaryContainer = secondaryContainer.light,
     onSecondaryContainer = onSecondaryContainer.light,
     // Warm brand tone for warning/notice surfaces (About disclaimer card).
-    tertiary = AppTokens.iconChipWarmFg.light,
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = AppTokens.iconChipWarmBg.light,
-    onTertiaryContainer = Color(0xFF3A2B24),
+    tertiary = iconChipWarmFg.light,
+    onTertiary = onWarmAccent.light,
+    tertiaryContainer = iconChipWarmBg.light,
+    onTertiaryContainer = onSecondaryContainer.light,
 )
 
 @Composable

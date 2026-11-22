@@ -25,11 +25,28 @@ object CatalogDateFormat {
         DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
 
     /**
-     * True when [timestamp] is a *displayable* catalog timestamp (Vite
-     * `isDisplayableTimestamp`): a real, finite `_seconds` field.
+     * Instants beyond these bounds cannot be built: `Instant.ofEpochSecond`
+     * rejects them, and `Double.toLong()` first saturates an out-of-range
+     * double onto [Long.MAX_VALUE], so `isFinite()` alone is not a usable
+     * guard. Values mirror `Instant.MIN/MAX.epochSecond`; written as literals
+     * rather than read off `Instant` so the bound holds on every desugared
+     * API level the app supports.
      */
-    fun isDisplayable(timestamp: ApiTimestamp?): Boolean =
-        timestamp != null && timestamp._seconds.isFinite()
+    private const val MIN_EPOCH_SECOND = -31_557_014_167_219_200.0
+    private const val MAX_EPOCH_SECOND = 31_556_889_864_403_199.0
+
+    /**
+     * True when [timestamp] is a *displayable* catalog timestamp (Vite
+     * `isDisplayableTimestamp`): a real, finite `_seconds` field that also
+     * lands inside the representable [Instant] range.
+     *
+     * The range check belongs here, not in [format]: the two are a contract,
+     * and a value this reports as displayable must never make [format] throw.
+     */
+    fun isDisplayable(timestamp: ApiTimestamp?): Boolean {
+        val seconds = timestamp?._seconds ?: return false
+        return seconds.isFinite() && seconds in MIN_EPOCH_SECOND..MAX_EPOCH_SECOND
+    }
 
     /**
      * Format a Firestore timestamp as the publisher's calendar date. Unknown
@@ -38,7 +55,11 @@ object CatalogDateFormat {
      */
     fun format(timestamp: ApiTimestamp?): String? {
         if (!isDisplayable(timestamp)) return null
-        val instant = Instant.ofEpochSecond(timestamp!!._seconds.toLong())
+        // Same null-safe read isDisplayable just made: the compiler cannot
+        // carry non-nullability across the call, and a local keeps this line
+        // from silently regressing into a `!!` if the guard ever moves.
+        val seconds = timestamp?._seconds ?: return null
+        val instant = Instant.ofEpochSecond(seconds.toLong())
         val publisherDate: ZonedDateTime = instant.atZone(PUBLISHER_TIME_ZONE)
         return FORMATTER.format(publisherDate)
     }

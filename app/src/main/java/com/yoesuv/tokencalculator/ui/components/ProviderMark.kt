@@ -12,11 +12,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -168,12 +171,20 @@ fun ProviderMark(
                 modifier = Modifier.size(glyphSize),
             )
         } else {
-            Text(
-                text = provider.uppercase().take(1).ifEmpty { "?" },
-                color = MaterialTheme.colorScheme.iconChipNeutralFg,
-                fontSize = (22f * size.value / 38f).sp,
-                fontWeight = FontWeight.Bold,
-            )
+            // Pin font scale locally: the chip keeps its fixed dp geometry, so
+            // a large system font would otherwise grow the glyph past the box.
+            val unscaledDensity = LocalDensity.current.let { density ->
+                Density(density.density)
+            }
+            CompositionLocalProvider(LocalDensity provides unscaledDensity) {
+                Text(
+                    text = provider.trim().uppercase().take(1).ifEmpty { "?" },
+                    color = MaterialTheme.colorScheme.iconChipNeutralFg,
+                    fontSize = (22f * size.value / 38f).sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

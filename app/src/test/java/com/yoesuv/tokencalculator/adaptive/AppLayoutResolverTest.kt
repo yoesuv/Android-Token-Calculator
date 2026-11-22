@@ -77,6 +77,8 @@ class AppLayoutResolverTest {
         val plan = AppLayoutResolver.resolve(1280, 800, 2560, 1600, 2f, hinge)
         assertEquals(AppLayoutMode.Tabletop, plan.mode)
         assertEquals(350, plan.tableSplitDp)
+        // The lower panel must begin below the hinge band, not at its top edge.
+        assertEquals(20, plan.tableHingeHeightDp)
     }
 
     @Test

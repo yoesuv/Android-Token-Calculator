@@ -1,6 +1,5 @@
 package com.yoesuv.tokencalculator.ui.components
 
-import androidx.compose.foundation.focusable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,7 +29,9 @@ import com.yoesuv.tokencalculator.ui.theme.focusIndicator
  *
  * Must be called from a composable context (the default [color] reads the
  * current [MaterialTheme.colorScheme.focusIndicator] token). Apply AFTER the
- * interaction target (clickable / focusable) so the ring renders over it, e.g.:
+ * interaction target (clickable / focusable) so the ring renders over it:
+ * the target's own focus state drives the ring, so no extra focus stop is
+ * added. For example:
  *
  * ```
  * OutlinedTextField(..., modifier = Modifier.solidFocusRing())
@@ -51,7 +52,6 @@ fun Modifier.solidFocusRing(
     // MaterialTheme); the draw closure then just uses the captured value.
     val ringColor = color
     return this
-        .focusable()
         .onFocusChanged { focused = it.hasFocus }
         .drawWithContent {
             drawContent()

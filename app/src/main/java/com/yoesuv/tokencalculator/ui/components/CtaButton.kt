@@ -37,7 +37,10 @@ fun CtaButton(
     val colors = MaterialTheme.colorScheme
     Button(
         onClick = onClick,
-        modifier = modifier.solidFocusRing(shape = RoundedCornerShape(6.dp), padding = 2.dp),
+        // The ring follows the button's own outline: a hardcoded radius would
+        // leave keyboard focus pointing at a shape the CTA no longer is once a
+        // caller passes its own `shape`.
+        modifier = modifier.solidFocusRing(shape = shape, padding = 2.dp),
         enabled = enabled,
         shape = shape,
         contentPadding = contentPadding,

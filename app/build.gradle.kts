@@ -20,6 +20,23 @@ val envProps = Properties().apply {
 // Signing keys: read from app/.env but never exposed as BuildConfig fields.
 val signingEnvKeys = setOf("KEYSTORE_FILE", "KEYSTORE_ALIAS", "KEYSTORE_PASSWORD", "KEY_PASSWORD")
 
+/** Java string literal for a BuildConfig field; never let .env text inject source. */
+fun javaStringLiteral(value: String): String {
+    val escaped = buildString {
+        value.forEach { ch ->
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> append(ch)
+            }
+        }
+    }
+    return "\"$escaped\""
+}
+
 base {
     archivesName = "$appApplicationId-v$appVersionName"
 }
@@ -32,7 +49,13 @@ android {
 
     signingConfigs {
         create("yusuf") {
-            storeFile = rootProject.file(envProps.getProperty("KEYSTORE_FILE"))
+            val keystorePath = envProps.getProperty("KEYSTORE_FILE")?.trim()
+            storeFile = if (keystorePath.isNullOrEmpty()) {
+                // No .env yet: point at a non-existent file with a clear name.
+                rootProject.file("app/missing-keystore.keystore")
+            } else {
+                rootProject.file(keystorePath)
+            }
             storePassword = envProps.getProperty("KEYSTORE_PASSWORD")
             keyAlias = envProps.getProperty("KEYSTORE_ALIAS")
             keyPassword = envProps.getProperty("KEY_PASSWORD")
@@ -48,7 +71,7 @@ android {
 
         envProps.forEach { (key, value) ->
             if (key.toString() !in signingEnvKeys) {
-                buildConfigField("String", key.toString(), "\"$value\"")
+                buildConfigField("String", key.toString(), javaStringLiteral(value.toString()))
             }
         }
 

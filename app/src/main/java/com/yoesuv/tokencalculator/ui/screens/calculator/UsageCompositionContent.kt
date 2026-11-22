@@ -62,7 +62,7 @@ import com.yoesuv.tokencalculator.ui.components.sectionShadow
 import com.yoesuv.tokencalculator.ui.theme.MonoLabel
 import com.yoesuv.tokencalculator.ui.theme.MonoSmall
 import com.yoesuv.tokencalculator.ui.theme.TokenCalculatorTheme
-import com.yoesuv.tokencalculator.ui.theme.coolFg
+import com.yoesuv.tokencalculator.ui.theme.rememberUsageMixColors
 import kotlin.math.roundToInt
 
 /**
@@ -368,21 +368,21 @@ private fun SectionCard(
 
 /**
  * Stacked mix bar: one proportional segment per share, plus an untracked
- * remainder track when the shares sum below 100%. Segments draw from the
- * brand tones, each distinct: cache in the accent tone, input in the warm
- * secondary tone, output in the cool tone.
+ * remainder track when the shares sum below 100%. Segments draw from
+ * [rememberUsageMixColors] — cache in the accent, input in amber, output in the cool
+ * chip tone — three hues far enough apart to keep their edges in a 12 dp bar.
  *
  * `fill = false` on the weighted children keeps a zero share at zero width
  * instead of handing it an even slice of the bar.
  */
 @Composable
 private fun MixBar(draft: UsageMix, total: Int) {
-    val colors = listOf(
-        MaterialTheme.colorScheme.primary,
-        MaterialTheme.colorScheme.secondary,
-        MaterialTheme.colorScheme.coolFg,
+    val mixColors = rememberUsageMixColors()
+    val shares = listOf(
+        draft.cachePercent to mixColors.cache,
+        draft.inputPercent to mixColors.input,
+        draft.outputPercent to mixColors.output,
     )
-    val shares = listOf(draft.cachePercent, draft.inputPercent, draft.outputPercent)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -390,7 +390,7 @@ private fun MixBar(draft: UsageMix, total: Int) {
             .clip(RoundedCornerShape(6.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        shares.forEachIndexed { index, share ->
+        shares.forEach { (share, color) ->
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
@@ -400,7 +400,7 @@ private fun MixBar(draft: UsageMix, total: Int) {
                     modifier = Modifier
                         .fillMaxHeight()
                         .fillMaxWidth()
-                        .background(colors[index]),
+                        .background(color),
                 )
             }
         }
@@ -415,21 +415,22 @@ private fun MixBar(draft: UsageMix, total: Int) {
 }
 
 /**
- * Three distinct legend dots — one per share — so input stays visually
- * separate from output (warm vs cool tone) instead of blending together.
+ * Three distinct legend dots — one per share — so each one stays visually
+ * separate (accent / amber / cool), including under red-green colour vision
+ * deficiency.
  */
 @Composable
 private fun MixLegend(cacheLabel: String, inputLabel: String, outputLabel: String) {
-    val colors = listOf(
-        MaterialTheme.colorScheme.primary,
-        MaterialTheme.colorScheme.secondary,
-        MaterialTheme.colorScheme.coolFg,
-    )
+    val mixColors = rememberUsageMixColors()
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        listOf(cacheLabel, inputLabel, outputLabel).forEachIndexed { index, label ->
+        listOf(
+            cacheLabel to mixColors.cache,
+            inputLabel to mixColors.input,
+            outputLabel to mixColors.output,
+        ).forEach { (label, color) ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -438,7 +439,7 @@ private fun MixLegend(cacheLabel: String, inputLabel: String, outputLabel: Strin
                     modifier = Modifier
                         .size(10.dp)
                         .clip(CircleShape)
-                        .background(colors[index]),
+                        .background(color),
                 )
                 Text(label, style = MonoLabel, color = MaterialTheme.colorScheme.onSurface)
             }

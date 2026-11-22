@@ -497,9 +497,11 @@ private fun AddModelsStacked(
         AddModelsList(
             data = data,
             actions = actions,
-            // The list's own width is the window minus both gutters: at least
-            // one column, two once the pane is wide enough for readable cards.
-            listWidthDp = 0,
+            // The list is padded by the window insets only, so its width is the
+            // window minus both gutters. Passing 0 pinned every window to one
+            // column: the comment above promised two columns once the pane is
+            // wide enough, but the column count never saw a width.
+            listWidthDp = windowInfo.widthDp - (insetStart + insetEnd).value.toInt(),
             modifier = Modifier
                 .weight(1f)
                 .padding(start = insetStart, end = insetEnd),
@@ -652,8 +654,10 @@ private fun AddModelsTabletop(
             AddModelsList(
                 data = data,
                 actions = actions,
-                // The upper panel uses the full window width above the hinge.
-                listWidthDp = windowInfo.widthDp,
+                // The upper panel uses the window width minus the insets it is
+                // padded by — the same rule as the other two layouts, so all
+                // three agree on how many columns fit.
+                listWidthDp = windowInfo.widthDp - (insetStart + insetEnd).value.toInt(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -668,7 +672,9 @@ private fun AddModelsTabletop(
                 .padding(
                     start = insetStart + 20.dp,
                     end = insetEnd + 20.dp,
-                    top = 12.dp,
+                    // The upper panel ends at the hinge's top edge; clear its
+                    // full height before placing the lower panel's content.
+                    top = windowInfo.plan.tableHingeHeightDp.dp + 12.dp,
                     bottom = contentPadding.calculateBottomPadding(),
                 ),
         ) {

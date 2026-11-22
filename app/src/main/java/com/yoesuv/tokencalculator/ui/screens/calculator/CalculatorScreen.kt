@@ -1,19 +1,24 @@
 package com.yoesuv.tokencalculator.ui.screens.calculator
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -27,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,15 +42,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -53,6 +62,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -80,13 +90,12 @@ import com.yoesuv.tokencalculator.ui.components.elevatedCardBorder
 import com.yoesuv.tokencalculator.ui.components.elevatedCardColors
 import com.yoesuv.tokencalculator.ui.components.sectionCardElevation
 import com.yoesuv.tokencalculator.ui.components.sectionShadow
-import com.yoesuv.tokencalculator.ui.components.solidFocusRing
 import com.yoesuv.tokencalculator.ui.components.ModelDetailsContent
 import com.yoesuv.tokencalculator.ui.theme.ctaBackground
 import com.yoesuv.tokencalculator.ui.theme.ctaForeground
-import com.yoesuv.tokencalculator.ui.theme.coolFg
 import com.yoesuv.tokencalculator.ui.theme.subtleForeground
 import com.yoesuv.tokencalculator.ui.theme.subtleSurface
+import com.yoesuv.tokencalculator.ui.theme.rememberUsageMixColors
 import kotlinx.coroutines.flow.first
 
 /**
@@ -166,12 +175,19 @@ fun CalculatorScreen(
     val versionName = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "" }
 
     // A deep link `token-calculator://models/{id}` lands here with the details
-    // sheet open exactly once.
-    var pendingDetailsApplied by rememberSaveable { mutableStateOf(pendingDetailsModelId == null) }
-    LaunchedEffect(Unit) {
-        if (!pendingDetailsApplied) {
-            pendingDetailsModelId?.let(viewModel::onOpenModelDetails)
-            pendingDetailsApplied = true
+    // sheet open exactly once. The guard remembers WHICH id it applied, not
+    // just that it applied one: a bare boolean would swallow a later target
+    // that arrives while this screen is already composed, and keying the
+    // effect on the id alone would re-open the sheet on every recomposition.
+    // Plain remember (not rememberSaveable): a restored id would suppress the
+    // deep-linked details sheet after process death, since this screen is
+    // recreated from scratch and the launch intent is re-resolved.
+    var pendingDetailsAppliedId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pendingDetailsModelId) {
+        val modelId = pendingDetailsModelId
+        if (modelId != null && modelId != pendingDetailsAppliedId) {
+            viewModel.onOpenModelDetails(modelId)
+            pendingDetailsAppliedId = modelId
         }
     }
 
@@ -334,6 +350,7 @@ fun CalculatorScreen(
  * Vite behaviour: currency symbol as a prefix, digits-only field, keyboard
  * matching the currency's fraction digits.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BalanceHeroCard(
     state: CalculatorUiState,
@@ -350,6 +367,45 @@ internal fun BalanceHeroCard(
     } else {
         MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold)
     }
+
+    // Leaving the field is what restores the display form: the value is
+    // reformatted only when [CalculatorUiState.isBalanceFocused] goes false
+    // (CalculatorViewModel.kt:243-252). A numeric IME may expose no Done key,
+    // and the system back gesture only hides the keyboard — it does not clear
+    // focus — so the field would otherwise stay in raw-edit form forever.
+    // Both escapes are covered here: the explicit Done action below, and the
+    // IME going away without a focus change.
+    //
+    // `rememberUpdatedState` keeps the latest callback without restarting the
+    // effect (the actions object is remembered per ViewModel, but a preview or
+    // a recomposed host may still hand over a new lambda).
+    val onFocusLeft by rememberUpdatedState(onBalanceFocusChanged)
+    val balanceFocused by rememberUpdatedState(state.isBalanceFocused)
+    // Same staleness guard as the callbacks above: locals read at first
+    // composition would outlive a recomposed host that refreshed them.
+    val focusManagerUpdated by rememberUpdatedState(LocalFocusManager.current)
+    val keyboardUpdated by rememberUpdatedState(LocalSoftwareKeyboardController.current)
+    val imeVisible = WindowInsets.isImeVisible
+    // Only a "shown → hidden" transition means the user dismissed the IME. On a
+    // hardware keyboard (or an OEM IME that never reports visibility) it stays
+    // false the whole time, and firing on that would clear focus mid-edit.
+    var imeWasShown by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible) {
+        if (imeVisible) {
+            imeWasShown = true
+            return@LaunchedEffect
+        }
+        // IME hidden by back navigation: give focus back so the formatted value
+        // and the cleared caret are what the user returns to. The condition is
+        // read through rememberUpdatedState, so the effect keeps keying on the
+        // IME alone instead of restarting on every balance keystroke.
+        if (imeWasShown && balanceFocused) {
+            imeWasShown = false
+            focusManagerUpdated.clearFocus(force = true)
+            onFocusLeft(false)
+        }
+    }
+
     val shape = RoundedCornerShape(20.dp)
     ElevatedCard(
         modifier = Modifier
@@ -360,19 +416,50 @@ internal fun BalanceHeroCard(
         colors = elevatedCardColors(),
         elevation = sectionCardElevation(),
     ) {
-        Column(Modifier.padding(if (compact) 14.dp else 20.dp)) {
+        Column(
+            Modifier
+                .padding(if (compact) 14.dp else 20.dp)
+                // Tapping empty card space is a third way out of the editor. The
+                // field itself consumes its own taps (children see Main-pass
+                // events first), so this only fires for taps outside it.
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = {
+                        keyboardUpdated?.hide()
+                        focusManagerUpdated.clearFocus(force = true)
+                    })
+                },
+        ) {
             OutlinedTextField(
                 value = state.balanceInputText,
                 onValueChange = onBalanceChange,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .solidFocusRing()
                     .onFocusChanged { onBalanceFocusChanged(it.isFocused) },
                 label = { Text(stringResource(R.string.balance_label)) },
                 prefix = { Text("${state.balanceSymbol} ", style = heroStyle) },
                 textStyle = heroStyle,
+                // The focused border is the focus indicator (a second ring on
+                // top would cross the floating label, which only the field's own
+                // border cuts out). Brand primary marks focus, as in the Vite app.
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                ),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = if (config.isDecimalKeyboard) KeyboardType.Decimal else KeyboardType.Number,
+                    // Without an explicit ImeAction a numeric IME on some OEM
+                    // keyboards shows no confirm/done key at all.
+                    imeAction = ImeAction.Done,
+                ),
+                // Done commits: hide the IME and drop focus, which turns the
+                // raw digits back into the grouped display string. The explicit
+                // callback is harmless next to the onFocusChanged one — both
+                // write the same `isBalanceFocused = false`.
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        keyboardUpdated?.hide()
+                        focusManagerUpdated.clearFocus(force = true)
+                        onFocusLeft(false)
+                    },
                 ),
                 singleLine = true,
             )
@@ -413,7 +500,8 @@ internal fun BalanceHeroCard(
 @Composable
 private fun UsageMixBar(mix: UsageMix, modifier: Modifier = Modifier) {
     if (!mix.isValid) return
-    val scheme = MaterialTheme.colorScheme
+    // Same cache/input/output colour mapping as the usage composition sheet.
+    val mixColors = rememberUsageMixColors()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -421,11 +509,10 @@ private fun UsageMixBar(mix: UsageMix, modifier: Modifier = Modifier) {
             .clip(RoundedCornerShape(5.dp))
             .clearAndSetSemantics {},
     ) {
-        // Same cache/input/output colour mapping as the usage composition sheet.
         listOf(
-            mix.cachePercent to scheme.primary,
-            mix.inputPercent to scheme.secondary,
-            mix.outputPercent to scheme.coolFg,
+            mix.cachePercent to mixColors.cache,
+            mix.inputPercent to mixColors.input,
+            mix.outputPercent to mixColors.output,
         ).forEach { (percent, color) ->
             if (percent > 0) {
                 Box(Modifier.weight(percent.toFloat()).fillMaxHeight().background(color))
@@ -436,14 +523,14 @@ private fun UsageMixBar(mix: UsageMix, modifier: Modifier = Modifier) {
 
 @Composable
 private fun UsageLegend(mix: UsageMix, modifier: Modifier = Modifier) {
-    val scheme = MaterialTheme.colorScheme
+    val mixColors = rememberUsageMixColors()
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        UsageLegendItem(scheme.primary, stringResource(R.string.usage_cache_read), mix.cachePercent)
-        UsageLegendItem(scheme.secondary, stringResource(R.string.usage_input), mix.inputPercent)
-        UsageLegendItem(scheme.coolFg, stringResource(R.string.usage_output), mix.outputPercent)
+        UsageLegendItem(mixColors.cache, stringResource(R.string.usage_cache_read), mix.cachePercent)
+        UsageLegendItem(mixColors.input, stringResource(R.string.usage_input), mix.inputPercent)
+        UsageLegendItem(mixColors.output, stringResource(R.string.usage_output), mix.outputPercent)
     }
 }
 

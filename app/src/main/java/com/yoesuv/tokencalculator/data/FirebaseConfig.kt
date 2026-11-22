@@ -60,6 +60,11 @@ object FirebaseConfig {
      * calling into a half-initialized App Check that never issues a token.
      */
     fun initialize(context: Context) {
+        // Idempotent: installing a second provider factory replaces the first
+        // (and re-creates its provider) for no gain. The Application is the
+        // only caller today, but a re-entry — a test harness, a second
+        // process entry point — must not redo the setup.
+        if (appCheck != null) return
         val configMessage = configErrorMessage()
         if (configMessage.isNotEmpty()) {
             // Loud where it helps: the log names the exact unset variables for
