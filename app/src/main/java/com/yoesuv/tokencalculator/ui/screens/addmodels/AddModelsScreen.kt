@@ -199,8 +199,10 @@ fun AddModelsScreen(
     // after the first frame, which leaves a window where the screen is already
     // drawn and tappable while the ViewModel's store is still null (a tap there
     // would be dropped by `onToggleSelect`). `remember` runs before any child
-    // composes, and the call only assigns a field.
-    remember(selectionStore, viewModel) { viewModel.attachStore(selectionStore) }
+    // composes, and the call only assigns a field. `also` hands back the
+    // ViewModel so the block is not a Unit-returning `remember`, which lint
+    // reports as `RememberReturnType` (the value itself is discarded).
+    remember(selectionStore, viewModel) { viewModel.also { it.attachStore(selectionStore) } }
 
     val state by viewModel.uiState.collectAsState()
     val selection by selectionStore.selection.collectAsState()

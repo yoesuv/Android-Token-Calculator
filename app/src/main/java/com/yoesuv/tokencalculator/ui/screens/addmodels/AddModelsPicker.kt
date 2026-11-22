@@ -1022,14 +1022,23 @@ private fun PickerLoading(modifier: Modifier = Modifier) {
 // Action bar
 // ---------------------------------------------------------------------------
 
+/** Bar padding: the block bar breathes; the compact bar gives height back to the list. */
+private val BarVertical = 12.dp
+private val CompactBarVertical = 6.dp
+
 /**
  * The bottom action bar: a hairline, then the solid Done button that reports
  * the running count.
  *
- * @param compact lays the button out as a centred, content-width pill instead
- *   of a full-width block. A short landscape window has width to spare but no
- *   height, so a 48 dp-tall bar gains nothing from stretching edge to edge, and
- *   the wide block reads as a page footer rather than an action.
+ * @param compact lays the button out as a content-width pill pinned to the
+ *   trailing edge instead of a full-width block. A short landscape window has
+ *   width to spare but no height, so stretching the CTA edge to edge only made
+ *   it read as a page footer. Centring the pill was worse: on a 914 dp landscape
+ *   phone the 148 dp-wide button left ~75% of the band empty and parked the
+ *   primary action in the one spot a landscape thumb reaches last — the middle
+ *   of the bottom edge, over the list it is meant to dismiss. Trailing puts it
+ *   under the right thumb and matches the landscape mock in Part 08, and the
+ *   tighter vertical padding returns 12 dp of height to the rows.
  */
 @Composable
 fun PickerActionBar(
@@ -1048,8 +1057,11 @@ fun PickerActionBar(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = Gutter, vertical = 12.dp),
-                contentAlignment = if (compact) Alignment.Center else Alignment.CenterStart,
+                    .padding(
+                        horizontal = Gutter,
+                        vertical = if (compact) CompactBarVertical else BarVertical,
+                    ),
+                contentAlignment = if (compact) Alignment.CenterEnd else Alignment.CenterStart,
             ) {
                 CtaButton(
                     onClick = onDone,

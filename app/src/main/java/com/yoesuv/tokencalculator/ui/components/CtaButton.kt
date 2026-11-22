@@ -28,7 +28,13 @@ fun CtaButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    contentPadding: PaddingValues = PaddingValues(vertical = 14.dp),
+    // Material 3 replaces the whole default when a caller passes
+    // `contentPadding`; specifying only `vertical` therefore zeroes the
+    // platform's 24 dp horizontal inset and lets the label run into the
+    // button's own edge. Keep the vertical rhythm but carry the horizontal
+    // padding explicitly, so a content-width CTA still reads as a button and
+    // not as text painted onto the container.
+    contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
     shape: Shape = RoundedCornerShape(6.dp),
     content: @Composable () -> Unit,
 ) {

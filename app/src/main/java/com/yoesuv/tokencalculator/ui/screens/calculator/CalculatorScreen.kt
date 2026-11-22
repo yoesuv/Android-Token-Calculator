@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -163,8 +165,10 @@ fun CalculatorScreen(
     // after the first frame, which leaves a window where the model cards are
     // already drawn and tappable while the ViewModel's store is still null (a
     // Remove tap there would be dropped by `onRemove`). `remember` runs before
-    // any child composes, and the call only assigns a field.
-    remember(selectionStore, viewModel) { viewModel.attachStore(selectionStore) }
+    // any child composes, and the call only assigns a field. `also` hands back
+    // the ViewModel so the block is not a Unit-returning `remember`, which
+    // lint reports as `RememberReturnType` (the value itself is discarded).
+    remember(selectionStore, viewModel) { viewModel.also { it.attachStore(selectionStore) } }
     val selection by selectionStore.selection.collectAsState()
     val priceOverrides by selectionStore.priceOverrides.collectAsState()
     val catalogStatus by selectionStore.statusState.collectAsState()
@@ -536,12 +540,23 @@ private fun UsageMixBar(mix: UsageMix, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Legend under the mix bar. Wraps instead of squeezing: the hero card is also
+ * shown in the narrowed controls pane of a landscape phone (~300 dp wide, so
+ * ~260 dp of content), where three single-line items do not fit side by side.
+ * A `Row` with `SpaceBetween` would give the last item only a few dp and its
+ * text would break one glyph per line and run past the card. FlowRow keeps
+ * every item on one line and drops whole items to the next line; when all
+ * three still fit (portrait phone, wide tablet pane) `SpaceBetween` spreads
+ * them across the bar exactly as before.
+ */
 @Composable
 private fun UsageLegend(mix: UsageMix, modifier: Modifier = Modifier) {
     val mixColors = rememberUsageMixColors()
-    Row(
+    FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         UsageLegendItem(mixColors.cache, stringResource(R.string.usage_cache_read), mix.cachePercent)
         UsageLegendItem(mixColors.input, stringResource(R.string.usage_input), mix.inputPercent)
@@ -558,6 +573,12 @@ private fun UsageLegendItem(color: Color, label: String, percent: Int) {
             "$label ${stringResource(R.string.usage_percent, percent)}",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // One line per item: an item that cannot fit the whole row is moved
+            // to the next line by FlowRow rather than wrapped internally. In an
+            // extremely narrow window even a single item cannot fit, and it then
+            // ellipsizes instead of breaking one glyph per line.
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
