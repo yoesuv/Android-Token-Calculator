@@ -113,7 +113,16 @@ class CalculatorViewModel(
     fun onBalanceTextChanged(text: String) {
         _uiState.update { current ->
             val sanitized = sanitizeBalanceInput(text, current.currency)
-            if (sanitized == (current.balanceInput ?: current.balanceDisplayText)) return@update current
+            // The skip exists so re-emitting the *same* committed input does not
+            // churn state (the field writes back its own formatted text on every
+            // recomposition). It must not compare against the untouched
+            // placeholder: `balanceInput` is null until the first keystroke, and
+            // typing exactly the default amount ("15000" over a placeholder of
+            // the same value) used to be swallowed, leaving the field
+            // uncommitted — a later currency switch then discarded the typed
+            // amount instead of converting it.
+            val committed = current.balanceInput
+            if (committed != null && sanitized == committed) return@update current
             current.copy(
                 balanceInput = sanitized,
                 balanceInputCurrency = current.currency,
@@ -129,9 +138,14 @@ class CalculatorViewModel(
 
     fun onCurrencyChanged(currency: String) {
         if (!isSupportedCurrency(currency)) return
+        // Persist only a real change: re-selecting the active currency used to
+        // fire a DataStore write on every tap (and the write raced the in-memory
+        // state for no benefit).
+        val changed = _uiState.value.currency != currency
         _uiState.update { current ->
             if (current.currency == currency) current else current.copy(currency = currency)
         }
+        if (!changed) return
         viewModelScope.launch { persistenceSeam(Unit) { setCurrency(currency) } }
     }
 

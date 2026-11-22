@@ -78,7 +78,11 @@ object FirebaseConfig {
             FirebaseApp.getInstance()
         } ?: return
 
-        val appCheck = FirebaseAppCheck.getInstance()
+        // Bind App Check to the app instance resolved above: `getInstance()`
+        // without an argument also uses the default app, but passing it makes
+        // the intent explicit and guarantees the provider factory is installed
+        // on exactly the app that was just initialized/resolved.
+        val appCheck = FirebaseAppCheck.getInstance(app)
         appCheck.setTokenAutoRefreshEnabled(true)
         // Debug builds mirror the web dev path: a pinned build-time token (from
         // app/.env) is used as-is; unset falls back to the SDK's debug-token

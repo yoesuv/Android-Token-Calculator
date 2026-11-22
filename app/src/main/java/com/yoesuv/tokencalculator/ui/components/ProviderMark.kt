@@ -85,6 +85,9 @@ private val ProviderLogoSize = 22.dp
 /** The default chip size — the Vite `ProviderMark` mark. */
 private val ProviderChipSize = 38.dp
 
+/** Shared logo-to-chip ratio, so bitmap and fallback glyph scale identically. */
+private val ProviderLogoRatio = ProviderLogoSize.value / ProviderChipSize.value
+
 /**
  * Human-readable provider name for section headers and chips.
  *
@@ -147,7 +150,7 @@ fun ProviderMark(
     // Every inner metric scales with the chip so the mark keeps its
     // proportions in the picker rows (34dp) and the selection chips.
     val radius = size * (9f / 38f)
-    val glyphSize = size * (22f / 38f)
+    val glyphSize = size * ProviderLogoRatio
     Box(
         modifier = modifier
             .size(size)
@@ -180,7 +183,7 @@ fun ProviderMark(
                 Text(
                     text = provider.trim().uppercase().take(1).ifEmpty { "?" },
                     color = MaterialTheme.colorScheme.iconChipNeutralFg,
-                    fontSize = (22f * size.value / 38f).sp,
+                    fontSize = (size.value * ProviderLogoRatio).sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                 )

@@ -138,7 +138,10 @@ fun makeFx(currency: String, rates: ExchangeRates = emptyMap()): Fx = Fx(currenc
 fun ratePerUSD(fx: Fx, code: String = fx.currency): Double {
     if (code == "USD") return currencyConfig("USD").perUsd
     val live = fx.rates[code]
-    return if (isUsableRate(code, live)) live!! else currencyConfig(code).perUsd
+    // Bound locally so the usability check and the returned value are the same
+    // read: `live!!` would re-assert what `isUsableRate` already proved, and a
+    // second `fx.rates[code]` read would not smart-cast at all.
+    return if (live != null && isUsableRate(code, live)) live else currencyConfig(code).perUsd
 }
 
 /**
@@ -172,8 +175,18 @@ fun convertAmount(value: Double, from: String, to: String, rates: ExchangeRates)
  * Convert a raw balance input string between currencies, keeping the value
  * equivalent at the active rate table (the catalog's, or the registry defaults
  * until it arrives). Trailing decimals are trimmed to the target currency's
- * fraction digits. Returns `"0"` on malformed or negative input — a balance is
- * a real amount, never a stress test.
+ * fraction digits.
+ *
+ * `"0"` is the floor for input this function cannot value — malformed, negative,
+ * non-finite, or a conversion that leaves the exact-`Long` range. It is a real
+ * balance, not an error sentinel, and that is deliberate: the only caller
+ * (`CalculatorUiState.balanceDisplayText`) feeds [sanitizeBalanceInput] output
+ * and renders a number either way, so a `null`/`Result` channel would have to
+ * be collapsed back to a displayable amount at that boundary and would hide
+ * nothing extra. Data faults are caught upstream instead, where they are
+ * attributable: bad FX rows are rejected by [isUsableRate] and never reach a
+ * conversion, and unusable input is rejected by [sanitizeBalanceInput] before
+ * it is stored.
  */
 fun convertBalance(balance: String, from: Fx, to: Fx): String {
     if (from.currency == to.currency) return balance

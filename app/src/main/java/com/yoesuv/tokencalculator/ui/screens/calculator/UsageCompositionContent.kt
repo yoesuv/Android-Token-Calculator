@@ -38,6 +38,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,9 +78,11 @@ import kotlin.math.roundToInt
  *     card and the Live preview card side by side from
  *     [WIDE_LAYOUT_MIN_WIDTH] of content width (the same threshold the model
  *     details sheet uses for its two cards), stacked below it;
- *  3. a pinned Reset/Apply row, so Apply stays reachable on short landscape
- *     windows and in the height-capped dialog (Part 07: keep Reset/Apply
- *     together, keep the action row accessible).
+ *  3. a trailing Reset/Apply row directly beneath the body. When the body
+ *     fits it is content-sized (`fill = false`), so this row hugs the content
+ *     instead of sitting at the bottom; when the body scrolls on short
+ *     landscape windows or in the height-capped dialog, Apply stays reachable.
+ *     (Part 07: keep Reset/Apply together and accessible.)
  *
  * Insets: the sheet/dialog host owns the vertical ones (the modal sheet applies
  * `SheetDefaults.windowInsets`, the dialog host applies the vertical
@@ -177,11 +180,13 @@ fun UsageCompositionContent(
 internal fun rememberSymmetricHorizontalInset(maxWidth: Dp): Dp {
     val padding = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
-    return symmetricHorizontalInset(
-        start = padding.calculateStartPadding(layoutDirection),
-        end = padding.calculateEndPadding(layoutDirection),
-        maxWidth = maxWidth,
-    )
+    val start = padding.calculateStartPadding(layoutDirection)
+    val end = padding.calculateEndPadding(layoutDirection)
+    // Key on the resolved edges, not just maxWidth/direction: insets can change
+    // (system bars, cutout) while the window width stays the same.
+    return remember(start, end, maxWidth) {
+        symmetricHorizontalInset(start = start, end = end, maxWidth = maxWidth)
+    }
 }
 
 /**

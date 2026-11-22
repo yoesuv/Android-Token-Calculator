@@ -47,8 +47,10 @@ internal val DarkTokenScheme = darkColorScheme(
     // the palette's #34322D.
     outline = fieldOutline.dark,
     outlineVariant = subtleBorder.dark,
-    // Dark cards sit on `cardSurface`, not on `surfaceContainerLow` (which is
-    // the page canvas here, i.e. no lift at all).
+    // Dark cards use the explicit `cardSurface` token (+8 L* over the app bar).
+    // `surfaceContainerLow` is pinned to that same lifted plane so M3 sheets
+    // and dialogs inherit it (see `usageEditorContainerColor`); the dark M3
+    // tonal scale is intentionally not monotonic here.
     surfaceDim = background.dark,
     surfaceBright = panel.dark,
     surfaceContainerLowest = background.dark,

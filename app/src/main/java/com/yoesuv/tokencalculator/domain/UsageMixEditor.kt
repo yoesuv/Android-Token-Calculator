@@ -34,11 +34,7 @@ class UsageMixEditor(initialMix: UsageMix) {
     /** Snapshot of [mix] at the start of the current adjustment — the basis. */
     private var basis: UsageMix? = null
 
-    fun value(key: Key): Int = when (key) {
-        Key.CACHE -> mix.cachePercent
-        Key.INPUT -> mix.inputPercent
-        Key.OUTPUT -> mix.outputPercent
-    }
+    fun value(key: Key): Int = share(mix, key)
 
     /**
      * Set [key] to [value] (clamped to 0..100) and redistribute the remainder
@@ -51,7 +47,10 @@ class UsageMixEditor(initialMix: UsageMix) {
             activeKey = key
             basis = mix
         }
-        val currentBasis = if (activeKey == key) (basis ?: mix) else mix
+        // The branch above just made `activeKey == key` true, so the guard is
+        // redundant here — this is simply "the snapshot for the current drag,
+        // or the live mix if somehow there is none".
+        val currentBasis = basis ?: mix
 
         // "The other two" in label order (cache, input, output).
         val (first, last) = othersOf(key)

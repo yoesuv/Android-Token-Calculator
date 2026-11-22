@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.yoesuv.tokencalculator.domain.CURRENCIES
 import com.yoesuv.tokencalculator.domain.isSupportedCurrency
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -31,6 +30,10 @@ object CurrencyPreferenceStore {
 
     /** Persist the user's choice. Only called on explicit user action. */
     suspend fun setCurrency(context: Context, code: String) {
+        // Fail fast at the write site: the read path filters unsupported
+        // codes out, so persisting one would be silently masked as `null` on
+        // the next launch instead of surfacing the bug here.
+        require(isSupportedCurrency(code)) { "Unsupported currency: $code" }
         context.calculatorPreferences.edit { prefs -> prefs[currencyKey] = code }
     }
 }

@@ -150,8 +150,14 @@ object Pricing {
      *    unaffordable;
      * 4. a negative or non-finite balance → [CoverageResult.Paid] with 0
      *    (Infinity/NaN must never escape into display);
-     * 5. otherwise `floor((balanceUsd / blend) × 1e6)`, clamped to
-     *    [Long.MAX_VALUE] if the amount would overflow the integer type.
+     * 5. a product that is finite but too large for [Long] → [Long.MAX_VALUE];
+     * 6. a product that overflowed `Double` itself → [CoverageResult.Paid] with
+     *    0, **not** [Long.MAX_VALUE]: this is the Vite reference's behaviour
+     *    (`(1/3.5e-303)*1e6` is `Infinity`, and the reference coerces that to 0
+     *    through a 32-bit integer conversion), and `PricingTest` pins it. A
+     *    price small enough to reach this branch is not a real catalog figure —
+     *    claiming an unspendable `Long.MAX_VALUE` balance would be the more
+     *    misleading of the two answers.
      */
     fun coverageFor(balanceUsd: Double, model: PricedModel, mix: UsageMix): CoverageResult {
         val price = blendedPricePerMillionUSD(model, mix)
@@ -161,6 +167,7 @@ object Pricing {
         if (!balanceUsd.isFinite() || balanceUsd < 0) return CoverageResult.Paid(0)
         val tokens = (balanceUsd / price) * 1_000_000.0
         return when {
+            // Positive overflow of Double (see guard 6): Vite parity says 0.
             !tokens.isFinite() -> CoverageResult.Paid(0)
             tokens >= Long.MAX_VALUE.toDouble() -> CoverageResult.Paid(Long.MAX_VALUE)
             else -> CoverageResult.Paid(tokens.toLong())

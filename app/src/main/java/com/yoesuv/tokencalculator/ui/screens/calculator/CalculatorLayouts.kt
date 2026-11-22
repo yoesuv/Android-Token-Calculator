@@ -68,16 +68,17 @@ private val SingleColumnMaxWidth = 640.dp
 /** Bottom clearance so the last row is not hidden behind the extended FAB. */
 private val FabClearance = 96.dp
 
-/** Min width of one comparison card in the two-pane grid; more columns appear as the pane widens. */
+/** Min width of one comparison card in the two-pane grid on non-short windows; more columns appear as the pane widens. */
 private val ComparisonCardMinWidth = 260.dp
 
 /**
  * Narrower card minimum for height-Compact windows (phone landscape). A
  * landscape phone only has ~510 dp for the grid once the controls pane is
  * narrowed, so the 260 dp minimum would still yield a single column and break
- * Part 06's "usually two columns on a phone". [ModelCard] switches to its own
- * compact metrics below [ComparisonCardMinWidth], so a 240 dp card still keeps
- * every price and the remove target.
+ * Part 06's "usually two columns on a phone". Both this minimum and
+ * [ModelCard]'s `compact = true` metrics come from `windowInfo.isShortWindow`
+ * (height class), not a measured card width; a 232 dp card still keeps every
+ * price and the remove target.
  */
 private val ComparisonCardMinWidthShort = 232.dp
 

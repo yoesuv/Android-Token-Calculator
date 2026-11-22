@@ -195,8 +195,12 @@ fun AddModelsScreen(
     modifier: Modifier = Modifier,
     viewModel: AddModelsViewModel = viewModel(),
 ) {
-    // One-time store attachment (the Vite hook is ambient; here it is a param).
-    LaunchedEffect(selectionStore) { viewModel.attachStore(selectionStore) }
+    // Attach during composition, not in a `LaunchedEffect`: the effect runs
+    // after the first frame, which leaves a window where the screen is already
+    // drawn and tappable while the ViewModel's store is still null (a tap there
+    // would be dropped by `onToggleSelect`). `remember` runs before any child
+    // composes, and the call only assigns a field.
+    remember(selectionStore, viewModel) { viewModel.attachStore(selectionStore) }
 
     val state by viewModel.uiState.collectAsState()
     val selection by selectionStore.selection.collectAsState()
@@ -571,9 +575,16 @@ private fun AddModelsTwoPane(
             // here made a 1280 dp window believe it had 280 dp of list when it
             // really had 920, and the column count came out one column short.
             val detailsDp = if (detailsId != null) windowInfo.plan.detailsWidthDp else 0
-            val listWidthDp = windowInfo.widthDp -
-                detailsDp -
+            // With the details pane open the end inset lives inside that pane
+            // (`padding(end = insetEnd)` on the pane, `end = 0.dp` on the list),
+            // so subtracting it here again under-counted the list's real width
+            // by `insetEnd` and could report one column where two fit.
+            val horizontalInsetDp = if (detailsId != null) {
+                insetStart.value.toInt()
+            } else {
                 (insetStart + insetEnd).value.toInt()
+            }
+            val listWidthDp = windowInfo.widthDp - detailsDp - horizontalInsetDp
             AddModelsList(
                 data = data,
                 actions = actions,

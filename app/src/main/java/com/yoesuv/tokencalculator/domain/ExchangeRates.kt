@@ -16,14 +16,15 @@ package com.yoesuv.tokencalculator.domain
  * Collect the FX figures out of one row's `currency` array. Defensive by
  * design: the code must be a supported currency (USD entries are ignored —
  * USD is the table's definition, never a figure an API row may publish), and
- * the value must pass [isUsableRate]. A malformed FX field must not
- * invalidate otherwise valid model data, so every bad entry is dropped
- * silently.
+ * the value must pass [isUsableRate] — which itself rejects unsupported
+ * codes, so no separate `isSupportedCurrency` check is needed here. A
+ * malformed FX field must not invalidate otherwise valid model data, so every
+ * bad entry is dropped silently.
  */
 fun ratesFromEntry(entry: Map<String, Double?>): Map<String, Double> {
     val rates = LinkedHashMap<String, Double>()
     for ((code, value) in entry) {
-        if (code == "USD" || !isSupportedCurrency(code) || !isUsableRate(code, value)) continue
+        if (code == "USD" || !isUsableRate(code, value)) continue
         value?.let { rates[code] = it }
     }
     return rates

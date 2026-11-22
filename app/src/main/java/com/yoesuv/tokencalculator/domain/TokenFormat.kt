@@ -39,7 +39,7 @@ object TokenFormat {
     fun formatTokenCount(tokens: Long, locale: String = "en-US"): TokenCount {
         val count = tokens.coerceAtLeast(0L)
         val tier = TOKEN_SCALES.firstOrNull { count >= it.limit } ?: return TokenCount(
-            value = NumberFormat.getInstance(java.util.Locale.forLanguageTag(locale)).format(count),
+            value = LocalizedIntegers.get(locale).format(count),
             unit = "",
         )
         /*
@@ -67,9 +67,35 @@ object TokenFormat {
      * would use the shortest round-trip decimal string and round the wrong
      * way at boundaries such as `0.615` → `0.61` in JS but `0.62` on the
      * shortest representation).
+     *
+     * The separator this prints is always `.`, in every locale, and that is
+     * intentional rather than an oversight: the scaled tiers are a literal
+     * port of `Number.prototype.toFixed`, which has no locale awareness at all
+     * (`66.67M` in `id-ID` too). Only the un-scaled <1K tier — plain integers,
+     * where the Vite reference goes through `toLocaleString` — follows the
+     * active locale. Localising the tier separator would diverge from the
+     * reference for a value that carries no grouping anyway.
      */
     private fun fixedTo(value: Double, decimals: Int): String =
         BigDecimal(value)
             .setScale(decimals, RoundingMode.HALF_UP)
             .toPlainString()
+
+    /**
+     * Whole-number formatters for the <1K tier, cached per locale tag: a
+     * `DecimalFormat` build costs several ms of CLDR lookup and this runs per
+     * card in the model list. A `NumberFormat` is mutable and not thread-safe,
+     * so the cache hands out a clone per call, like the currency registry's
+     * formatter cache does for the balance field.
+     */
+    private object LocalizedIntegers {
+        private val cache = HashMap<String, NumberFormat>()
+
+        fun get(locale: String): NumberFormat =
+            synchronized(cache) {
+                cache.getOrPut(locale) {
+                    NumberFormat.getInstance(java.util.Locale.forLanguageTag(locale))
+                }
+            }.clone() as NumberFormat
+    }
 }

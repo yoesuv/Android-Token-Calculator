@@ -44,8 +44,9 @@ object ExchangeRateStore {
                 if (!code.startsWith(KEY_PREFIX)) continue
                 val currency = code.removePrefix(KEY_PREFIX)
                 if (currency == "USD" || !isSupportedCurrency(currency)) continue
-                if (!isUsableRate(currency, value as? Double)) continue
-                rates[currency] = value as Double
+                val doubleValue = value as? Double ?: continue
+                if (!isUsableRate(currency, doubleValue)) continue
+                rates[currency] = doubleValue
             }
             rates
         } catch (e: CancellationException) {

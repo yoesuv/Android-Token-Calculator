@@ -44,10 +44,16 @@ class AddModelsViewModel : ViewModel() {
         _uiState.update { it.copy(searchQuery = query) }
     }
 
+    /**
+     * Store-mediated toggle. The screen attaches the store during composition
+     * (not in a `LaunchedEffect`), so [store] is non-null before the first frame
+     * can be tapped; the null branch is a defensive no-op for a caller that
+     * never attaches one (previews, future hosts).
+     */
     fun onToggleSelect(modelId: String) {
-        // Store-mediated: over-cap picks bump the shared alerts counter, and
-        // the store's timer auto-dismisses the notice ~4s after the last
-        // blocked attempt (Part 04 selection rules).
+        // Over-cap picks bump the shared alerts counter, and the store's timer
+        // auto-dismisses the notice ~4s after the last blocked attempt
+        // (Part 04 selection rules).
         store?.toggleModel(modelId)
     }
 

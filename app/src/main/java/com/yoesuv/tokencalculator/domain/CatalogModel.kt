@@ -1,6 +1,7 @@
 package com.yoesuv.tokencalculator.domain
 
 import com.yoesuv.tokencalculator.BuildConfig
+import java.util.Locale
 
 /**
  * Part 04 — the catalog contract: the API row shape, its validation, the
@@ -240,6 +241,15 @@ private fun apiModelFrom(map: Map<*, *>): ApiModel {
 private fun isUsableName(name: Any?): Boolean =
     name is String && displaySlug(name).isNotEmpty()
 
+/**
+ * Separators between slug words (`kimi-k3`, `kimi_k3` → `kimi k3`). Hoisted so
+ * the mapping over the whole catalog does not allocate one regex per model.
+ */
+private val SEPARATOR_REGEX = Regex("[-_]+")
+
+/** Matches the first character of each word, used to title-case a slug. */
+private val WORD_INITIAL_REGEX = Regex("\\b\\w")
+
 /** Extract the display slug from an API name and normalize it for rendering. */
 private fun displaySlug(name: String): String {
     val slash = name.indexOf('/')
@@ -247,7 +257,7 @@ private fun displaySlug(name: String): String {
     return after
         .trim { it == '/' }
         .trim()
-        .replace(Regex("[-_]+"), " ")
+        .replace(SEPARATOR_REGEX, " ")
         .trim()
 }
 
@@ -271,7 +281,9 @@ fun toCatalogModel(model: ApiModel): CatalogModel {
     val separator = model.name.indexOf('/')
     val provider = if (separator > 0) model.name.substring(0, separator) else "other"
     val slug = displaySlug(model.name)
-    val displayName = slug.replace(Regex("\\b\\w")) { it.value.uppercase() }
+    // Locale.ROOT: display names must read the same on every device — the
+    // Turkish-locale `i` → `İ` rule would otherwise rename the same model.
+    val displayName = slug.replace(WORD_INITIAL_REGEX) { it.value.uppercase(Locale.ROOT) }
     return CatalogModel(
         id = model.id,
         name = model.name,

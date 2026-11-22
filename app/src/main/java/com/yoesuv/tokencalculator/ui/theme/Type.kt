@@ -157,8 +157,10 @@ val Typography =
 
 /**
  * DM Mono roles — the monospaced numeric/label details of the Vite app
- * (eyebrow labels, currency + theme pills, version line). Sizes/weights mirror
- * the CSS: mono 10px, weight 500, letter-spacing 1px, uppercase.
+ * (eyebrow labels, currency + theme pills, version line). Weight (Medium/500),
+ * 1sp tracking and the uppercase treatment come from the CSS mono-10px token;
+ * the size was deliberately lifted to 14sp/18sp for on-device legibility.
+ * Uppercasing is applied at call sites — this TextStyle does not transform text.
  */
 val MonoLabel = TextStyle(
     fontFamily = DmMono,

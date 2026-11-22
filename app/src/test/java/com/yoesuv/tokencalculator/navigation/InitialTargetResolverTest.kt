@@ -62,6 +62,31 @@ class InitialTargetResolverTest {
     }
 
     @Test
+    fun `percent escapes are resolved by the URI parser, not form decoding`() {
+        // `uri.path` already percent-decodes, so an escaped dot reaches the id
+        // validator as a literal dot and a valid id still resolves.
+        val encodedDot = target("token-calculator://models/pro%2Evider.model")
+        assertEquals("pro.vider.model", encodedDot.detailsModelId)
+        // `%2B` decodes to a literal `+` (a form decoder would have made it a
+        // space); the id pattern rejects `+` either way, so the link is not
+        // found rather than silently resolving to a different model.
+        assertEquals(AppDestination.NotFound.route, target("token-calculator://models/a%2Bb").route)
+        assertEquals(AppDestination.NotFound.route, target("token-calculator://models/a+b").route)
+    }
+
+    @Test
+    fun `malformed escape sequences land on not found instead of throwing`() {
+        // URI rejects a bad escape pair outright...
+        assertTrue(target("token-calculator://models/bad%zz").route == AppDestination.NotFound.route)
+        // ...and an escape that parses but is not valid UTF-8 decodes to U+FFFD,
+        // which the id pattern rejects — no crash at the entry point.
+        assertEquals(
+            AppDestination.NotFound.route,
+            target("token-calculator://models/bad%FF").route,
+        )
+    }
+
+    @Test
     fun `foreign schemes and malformed values fall back to not found`() {
         assertTrue(target("https://example.com/calculator").route == AppDestination.NotFound.route)
         assertTrue(target("not a uri").route == AppDestination.NotFound.route)

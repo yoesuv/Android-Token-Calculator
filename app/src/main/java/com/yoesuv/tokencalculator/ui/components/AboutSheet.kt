@@ -41,7 +41,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,8 +77,8 @@ fun AboutSheet(
     onDismiss: () -> Unit,
 ) {
     // skipPartiallyExpanded: open at full height so all links are visible without scrolling.
+    // ModalBottomSheet shows (and therefore expands) this state on composition.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    LaunchedEffect(Unit) { sheetState.expand() }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,

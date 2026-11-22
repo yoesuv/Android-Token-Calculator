@@ -147,6 +147,30 @@ class CalculatorViewModelTest {
         assertFalse(vm.uiState.value.isAboutSheetOpen)
     }
 
+    @Test
+    fun `typing exactly the default amount commits real input`() {
+        // Regression: the update used to be skipped when the sanitized text
+        // equalled the untouched placeholder, leaving balanceInput null — a
+        // later currency switch then discarded the typed amount.
+        val vm = newVm()
+        val default = vm.uiState.value.balanceDisplayText
+        vm.onBalanceTextChanged(default)
+        assertEquals(default, vm.uiState.value.balanceInput)
+        // The committed amount now survives a currency switch (converted), so
+        // the field is no longer a placeholder.
+        vm.onCurrencyChanged("USD")
+        assertNotNull(vm.uiState.value.balanceInput)
+    }
+
+    @Test
+    fun `currency persist runs only on a real change`() = runTest {
+        val writes = mutableListOf<String>()
+        val vm = CalculatorViewModel(setCurrency = { writes += it })
+        vm.onCurrencyChanged("USD")
+        vm.onCurrencyChanged("USD") // re-select: no second write
+        assertEquals(listOf("USD"), writes)
+    }
+
     // -- persistence failure isolation (best-effort seams) -----------------
 
     @Test

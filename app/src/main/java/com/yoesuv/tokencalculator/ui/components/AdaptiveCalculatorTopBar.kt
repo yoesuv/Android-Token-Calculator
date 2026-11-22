@@ -36,6 +36,7 @@ import com.yoesuv.tokencalculator.adaptive.HeightSizeClass
 import com.yoesuv.tokencalculator.adaptive.WidthSizeClass
 import com.yoesuv.tokencalculator.domain.CURRENCIES
 import com.yoesuv.tokencalculator.ui.theme.barDivider
+import kotlin.math.ceil
 
 /** Horizontal padding the bar applies around its content. */
 private val BarHorizontalPadding = 16.dp
@@ -89,7 +90,9 @@ fun AdaptiveCalculatorTopBar(
     // Reserve the title's *measured* width instead of a guessed constant: the
     // tier decision must react to the actual string, type style, font scale and
     // locale. "Token Calculator" is 176 dp at titleLarge but "Calculator" is
-    // 109 dp — a fixed reserve is wrong for one of them.
+    // 109 dp — a fixed reserve is wrong for one of them. Round the reserve up:
+    // flooring it would hand the actions up to ~1 dp more than is really left
+    // and ellipsize the title at a tier boundary.
     val titleWidthDp = remember(titleText, titleStyle, density) {
         with(density) {
             textMeasurer
@@ -97,7 +100,7 @@ fun AdaptiveCalculatorTopBar(
                 .size.width
                 .toDp()
                 .value
-                .toInt()
+                .let { ceil(it).toInt() }
         }
     }
 

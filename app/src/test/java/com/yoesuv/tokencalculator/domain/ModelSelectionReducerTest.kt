@@ -66,4 +66,24 @@ class ModelSelectionReducerTest {
         )
         assertEquals(listOf("m1"), state.ids)
     }
+
+    @Test
+    fun `prune that frees a slot stands the limit notice down`() {
+        // Pruning frees slots exactly like a deselect, so a notice raised at
+        // the limit must not survive a catalog reload that removed a pick.
+        val atLimit = SelectionState(ids = listOf("m1", "gone"), alerts = 2)
+        val state = ModelSelectionReducer.reduce(atLimit, SelectionAction.Prune(catalog))
+        assertEquals(listOf("m1"), state.ids)
+        assertEquals(0, state.alerts)
+    }
+
+    @Test
+    fun `prune that drops nothing keeps the limit notice`() {
+        // Nothing was freed, so the user is still at the limit and the notice
+        // is still accurate.
+        val atLimit = SelectionState(ids = listOf("m1"), alerts = 2)
+        val state = ModelSelectionReducer.reduce(atLimit, SelectionAction.Prune(catalog))
+        assertEquals(listOf("m1"), state.ids)
+        assertEquals(2, state.alerts)
+    }
 }

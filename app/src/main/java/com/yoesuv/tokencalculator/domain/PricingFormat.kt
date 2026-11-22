@@ -30,7 +30,7 @@ fun formatMoney(value: Double, currency: String): String {
     // has no symbol for catalog-defined currencies, so the registry's own
     // symbol is prepended and grouping handles the rest — same visual
     // output, no CLDR dependency.
-    return config.symbol + " " + config.numberFormat.format(value)
+    return "${config.symbol} ${config.numberFormat.format(value)}"
 }
 
 /**

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -576,16 +575,19 @@ private data class ProviderGroup(
 )
 
 /**
- * Groups the filtered catalog by provider, keeping the catalog's own order —
- * the API returns models sorted by name, so providers already arrive in
- * alphabetical blocks and the sections read as a table of contents.
+ * Groups the filtered catalog by provider and orders the sections alphabetically
+ * by display name. First-appearance order alone would depend on upstream
+ * ordering (and on which rows land in the synthetic "other" bucket), so the
+ * table of contents stays stable regardless of catalog order.
  */
 private fun groupByProvider(models: List<CatalogModel>): List<ProviderGroup> {
     val grouped = LinkedHashMap<String, MutableList<CatalogModel>>()
     models.forEach { model ->
         grouped.getOrPut(model.provider) { mutableListOf() }.add(model)
     }
-    return grouped.map { (provider, list) -> ProviderGroup(provider, list) }
+    return grouped.entries
+        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { providerDisplayName(it.key) })
+        .map { (provider, list) -> ProviderGroup(provider, list) }
 }
 
 /**

@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.sp
 import com.yoesuv.tokencalculator.R
 
 /** How long the splash stays up before the app takes over. */
@@ -31,7 +30,9 @@ fun SplashScreen(modifier: Modifier = Modifier) {
     ) {
         Text(
             text = stringResource(R.string.app_name),
-            fontSize = 28.sp,
+            // Not a hand-picked size: headlineMedium is 28 sp in Type.kt, so the
+            // splash keeps its look while following any typography change.
+            style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground,
         )
     }

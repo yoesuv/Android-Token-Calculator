@@ -1,5 +1,6 @@
 package com.yoesuv.tokencalculator.ui.screens.calculator
 
+import android.content.pm.PackageManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -158,10 +159,14 @@ fun CalculatorScreen(
     modifier: Modifier = Modifier,
     viewModel: CalculatorViewModel = viewModel(factory = calculatorViewModelFactory),
 ) {
-    LaunchedEffect(selectionStore) { viewModel.attachStore(selectionStore) }
+    // Attach during composition, not in a `LaunchedEffect`: the effect runs
+    // after the first frame, which leaves a window where the model cards are
+    // already drawn and tappable while the ViewModel's store is still null (a
+    // Remove tap there would be dropped by `onRemove`). `remember` runs before
+    // any child composes, and the call only assigns a field.
+    remember(selectionStore, viewModel) { viewModel.attachStore(selectionStore) }
     val selection by selectionStore.selection.collectAsState()
     val priceOverrides by selectionStore.priceOverrides.collectAsState()
-    val catalogModels by selectionStore.catalogState.collectAsState()
     val catalogStatus by selectionStore.statusState.collectAsState()
     val catalogError by selectionStore.errorMessageState.collectAsState()
     val catalogRates by selectionStore.ratesState.collectAsState()
@@ -172,7 +177,17 @@ fun CalculatorScreen(
 
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
-    val versionName = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "" }
+    // `getPackageInfo` declares the checked `NameNotFoundException` that Kotlin
+    // does not force us to handle, and this runs inside `remember`, i.e. during
+    // composition — an uncaught throw here would take the whole screen down
+    // instead of just losing the version line in the About sheet.
+    val versionName = remember(context) {
+        try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
+        } catch (_: PackageManager.NameNotFoundException) {
+            ""
+        }
+    }
 
     // A deep link `token-calculator://models/{id}` lands here with the details
     // sheet open exactly once. The guard remembers WHICH id it applied, not

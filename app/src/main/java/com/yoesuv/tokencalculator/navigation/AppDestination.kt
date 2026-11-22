@@ -1,8 +1,6 @@
 package com.yoesuv.tokencalculator.navigation
 
 import java.net.URI
-import java.net.URLDecoder
-import java.nio.charset.StandardCharsets
 
 /**
  * Part 00: the app has exactly two content routes — Calculator and Add models.
@@ -46,11 +44,15 @@ object InitialTargetResolver {
         if (uri.scheme != SCHEME || uri.rawQuery != null || uri.rawFragment != null || uri.rawUserInfo != null || uri.port != -1) {
             return InitialTarget.notFound()
         }
+        // `uri.path` is the already percent-decoded path, so no manual decode
+        // step here: URLDecoder speaks application/x-www-form-urlencoded and
+        // would turn a literal `+` in a path segment (valid in a model id) into
+        // a space, and its decode can throw on a stray `%`, forcing a
+        // non-local return out of this lambda. Malformed escapes (`%zz`) are
+        // rejected by the URI constructor above.
         val path = buildList {
             uri.host?.takeIf(String::isNotBlank)?.let(::add)
-            uri.rawPath.orEmpty().split('/').filter(String::isNotBlank).forEach { segment ->
-                add(runCatching { URLDecoder.decode(segment, "UTF-8") }.getOrElse { return InitialTarget.notFound() })
-            }
+            uri.path.orEmpty().split('/').filterTo(this) { it.isNotBlank() }
         }
         return when {
             path == listOf("calculator") -> InitialTarget.ofRoute(AppDestination.Calculator.route)

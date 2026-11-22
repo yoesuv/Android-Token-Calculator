@@ -1,5 +1,7 @@
 package com.yoesuv.tokencalculator.adaptive
 
+import android.util.Log
+
 /**
  * Fold state model per Part 00: hinge bounds, orientation (vertical or
  * horizontal), state (FLAT or HALF_OPENED), and occlusion (NONE or FULL).
@@ -30,33 +32,60 @@ data class FoldFeature(
     val isFullyOccluding: Boolean get() = occlusionType == OcclusionType.FULL
 
     companion object {
+        private const val TAG = "FoldFeature"
+
         /**
          * Maps a androidx.window.layout.FoldingFeature to this model.
+         *
+         * The library's [Orientation], [State] and [OcclusionType] are plain
+         * classes rather than Kotlin enums (private constructors plus static
+         * instances), so the `when`s cannot be checked for exhaustiveness and
+         * the `else` branches are required to compile. They are unreachable
+         * with today's constants; the log below makes a future added constant
+         * fail loudly instead of silently selecting a guessed layout.
          */
-        fun from(f: androidx.window.layout.FoldingFeature): FoldFeature = FoldFeature(
-            bounds = PixelBounds(
-                left = f.bounds.left,
-                top = f.bounds.top,
-                right = f.bounds.right,
-                bottom = f.bounds.bottom,
-            ),
-            orientation = when (f.orientation) {
+        fun from(f: androidx.window.layout.FoldingFeature): FoldFeature {
+            val knownOrientation = when (f.orientation) {
                 androidx.window.layout.FoldingFeature.Orientation.VERTICAL -> Orientation.VERTICAL
                 androidx.window.layout.FoldingFeature.Orientation.HORIZONTAL -> Orientation.HORIZONTAL
-                else -> Orientation.VERTICAL
-            },
-            isSeparating = f.isSeparating,
-            state = when (f.state) {
+                else -> {
+                    // A vertical hinge keeps the panels side-by-side, which is
+                    // what the resolver falls back to for an unknown split.
+                    Log.w(TAG, "Unknown fold orientation: ${f.orientation}, assuming VERTICAL")
+                    Orientation.VERTICAL
+                }
+            }
+            val knownState = when (f.state) {
                 androidx.window.layout.FoldingFeature.State.FLAT -> State.FLAT
                 androidx.window.layout.FoldingFeature.State.HALF_OPENED -> State.HALF_OPENED
-                else -> State.FLAT
-            },
-            occlusionType = when (f.occlusionType) {
+                else -> {
+                    Log.w(TAG, "Unknown fold state: ${f.state}, assuming FLAT")
+                    State.FLAT
+                }
+            }
+            val knownOcclusion = when (f.occlusionType) {
                 androidx.window.layout.FoldingFeature.OcclusionType.NONE -> OcclusionType.NONE
                 androidx.window.layout.FoldingFeature.OcclusionType.FULL -> OcclusionType.FULL
-                else -> OcclusionType.FULL
-            },
-        )
+                else -> {
+                    // Conservative on purpose: assuming a hinge occludes is
+                    // safer than drawing content underneath it.
+                    Log.w(TAG, "Unknown fold occlusion: ${f.occlusionType}, assuming FULL")
+                    OcclusionType.FULL
+                }
+            }
+            return FoldFeature(
+                bounds = PixelBounds(
+                    left = f.bounds.left,
+                    top = f.bounds.top,
+                    right = f.bounds.right,
+                    bottom = f.bounds.bottom,
+                ),
+                orientation = knownOrientation,
+                isSeparating = f.isSeparating,
+                state = knownState,
+                occlusionType = knownOcclusion,
+            )
+        }
     }
 }
 

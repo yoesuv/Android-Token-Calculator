@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
@@ -117,7 +116,7 @@ fun AppWindowInfoProvider(
     val initial = remember { initialMetrics(context, activity) }
     var sizePx by remember { mutableStateOf(IntSize.Zero) }
 
-    val info = remember(sizePx, fold, initial.density) {
+    val info = remember(sizePx, fold, initial) {
         val widthPx = if (sizePx.width > 0) sizePx.width else initial.widthPx
         val heightPx = if (sizePx.height > 0) sizePx.height else initial.heightPx
         val density = initial.density

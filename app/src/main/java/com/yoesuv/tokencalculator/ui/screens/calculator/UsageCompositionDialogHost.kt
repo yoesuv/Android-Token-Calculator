@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -17,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -111,6 +114,11 @@ internal fun usageEditorContainerColor(): Color =
  * first. A band keeps the editor on one side of a half-opened hinge; without a
  * band the whole window is the band.
  *
+ * Both axes are inset, not just the vertical one: with an edge-to-edge dialog
+ * window the surface would otherwise slide under a landscape side cutout (a
+ * punch-hole camera on the left or right edge), which the [DialogGutter] alone
+ * does not clear.
+ *
  * When the band is too short for the editor, the surface is height-capped and
  * the editor scrolls its card area while keeping Reset/Apply visible.
  */
@@ -128,16 +136,25 @@ fun UsageCompositionDialogHost(
         ),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val safe = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical).asPaddingValues()
+            val safeVertical =
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical).asPaddingValues()
+            val safeHorizontal =
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()
+            val layoutDirection = LocalLayoutDirection.current
+            // `maxHeight` is already a Dp: converting it to Int and back
+            // truncated the fraction and shifted the bottom padding by a
+            // sub-dp amount on every non-integer height.
             val bandTop = (band?.topDp ?: 0).dp
-            val bandBottom = (band?.bottomDp ?: maxHeight.value.toInt()).dp
-            val top = bandTop + safe.calculateTopPadding() + DialogGutter
-            val bottom = (maxHeight - bandBottom) + safe.calculateBottomPadding() + DialogGutter
+            val bandBottom = band?.bottomDp?.dp ?: maxHeight
+            val top = bandTop + safeVertical.calculateTopPadding() + DialogGutter
+            val bottom = (maxHeight - bandBottom) + safeVertical.calculateBottomPadding() + DialogGutter
+            val start = DialogGutter + safeHorizontal.calculateStartPadding(layoutDirection)
+            val end = DialogGutter + safeHorizontal.calculateEndPadding(layoutDirection)
 
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = top, bottom = bottom, start = DialogGutter, end = DialogGutter),
+                    .padding(top = top, bottom = bottom, start = start, end = end),
                 contentAlignment = Alignment.Center,
             ) {
                 Surface(

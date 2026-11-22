@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Token Calculator"
+rootProject.name = "token-calculator"
 include(":app")

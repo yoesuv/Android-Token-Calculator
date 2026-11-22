@@ -82,8 +82,9 @@ private val CardShape = RoundedCornerShape(16.dp)
  * so facts always match the cards (Part 04: one catalog, one source of truth).
  *
  * Part 05: the three price rows are editable inline. At most one row is in
- * edit mode at a time ([PriceRow]); Save/Cancel are explicit, dismissing the
- * sheet discards an unsaved edit (the editor state dies with the sheet), and
+ * edit mode at a time ([PriceRow]); the other rows' edit actions stay disabled
+ * until Save/Cancel closes it, so a typed draft cannot be replaced by accident.
+ * Dismissing the sheet discards an unsaved edit (the editor state dies with it), and
  * a saved override is applied by the caller through [onSavePrice] — the
  * merged catalog model the caller passes back on the next recomposition
  * shows it immediately, with an **edited** tag on the row.
@@ -153,6 +154,7 @@ fun ModelDetailsContent(
                                 fx = fx,
                                 edited = PriceKind.INPUT in editedKinds,
                                 editing = editing == PriceKind.INPUT,
+                                canStartEdit = editing == null,
                                 onStartEdit = { editing = PriceKind.INPUT },
                                 onStopEdit = { editing = null },
                                 onSavePrice = onSavePrice,
@@ -165,6 +167,7 @@ fun ModelDetailsContent(
                                 fx = fx,
                                 edited = PriceKind.OUTPUT in editedKinds,
                                 editing = editing == PriceKind.OUTPUT,
+                                canStartEdit = editing == null,
                                 onStartEdit = { editing = PriceKind.OUTPUT },
                                 onStopEdit = { editing = null },
                                 onSavePrice = onSavePrice,
@@ -177,6 +180,7 @@ fun ModelDetailsContent(
                                 fx = fx,
                                 edited = PriceKind.CACHE in editedKinds,
                                 editing = editing == PriceKind.CACHE,
+                                canStartEdit = editing == null,
                                 onStartEdit = { editing = PriceKind.CACHE },
                                 onStopEdit = { editing = null },
                                 onSavePrice = onSavePrice,
@@ -294,6 +298,8 @@ private fun dividerColor() = MaterialTheme.colorScheme.outlineVariant.copy(alpha
  * One editable price row: the formatted value plus a 48dp edit action, or the
  * inline editor while this row is the one being edited. A session override
  * shows an **edited** tag under the label (Vite `PriceRow` + `picker-pop-edited`).
+ * [canStartEdit] is false while another row owns the editor, so its unsaved
+ * draft cannot be silently discarded.
  */
 @Composable
 private fun PriceRow(
@@ -303,6 +309,7 @@ private fun PriceRow(
     fx: Fx,
     edited: Boolean,
     editing: Boolean,
+    canStartEdit: Boolean,
     onStartEdit: () -> Unit,
     onStopEdit: () -> Unit,
     onSavePrice: (PriceKind, Double) -> Unit,
@@ -357,6 +364,7 @@ private fun PriceRow(
             Spacer(Modifier.size(4.dp))
             FilledTonalIconButton(
                 onClick = onStartEdit,
+                enabled = canStartEdit,
                 modifier = Modifier.size(48.dp),
             ) {
                 Icon(
