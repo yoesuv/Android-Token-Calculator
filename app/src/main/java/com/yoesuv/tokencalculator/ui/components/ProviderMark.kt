@@ -51,6 +51,9 @@ private data class ProviderLogo(val light: Int, val dark: Int = light) {
  * `other` bucket — fall back to the initial glyph.
  */
 private val PROVIDER_LOGOS: Map<String, ProviderLogo> = mapOf(
+    "amazon" to ProviderLogo(R.drawable.ic_bedrock),
+    "aws" to ProviderLogo(R.drawable.ic_bedrock),
+    "bedrock" to ProviderLogo(R.drawable.ic_bedrock),
     "anthropic" to ProviderLogo(R.drawable.ic_claude),
     "deepseek" to ProviderLogo(R.drawable.ic_deepseek),
     "google" to ProviderLogo(R.drawable.ic_gemini),
@@ -98,6 +101,9 @@ private val ProviderLogoRatio = ProviderLogoSize.value / ProviderChipSize.value
  * catalog never renders as a blank or shouty label.
  */
 private val PROVIDER_NAMES: Map<String, String> = mapOf(
+    "amazon" to "Amazon",
+    "aws" to "AWS",
+    "bedrock" to "Amazon Bedrock",
     "anthropic" to "Anthropic",
     "deepseek" to "DeepSeek",
     "google" to "Google",
@@ -208,6 +214,7 @@ private fun ProviderMarkRow() {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ProviderMark("anthropic")
+        ProviderMark("amazon")
         ProviderMark("openai")
         ProviderMark("moonshotai")
         ProviderMark("other")
