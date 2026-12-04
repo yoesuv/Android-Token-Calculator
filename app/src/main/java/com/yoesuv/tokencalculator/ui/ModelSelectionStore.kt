@@ -99,10 +99,10 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
     private var catalogPublished = false
 
     /**
-     * True once the user picked or removed a model themselves. Only then does an
-     * emptied selection after a refresh stay empty; without a touch, a refresh
-     * whose ids no longer match the bundled snapshot still gets a primary model
-     * (see [publishCatalog]'s `refillDefault`).
+     * True once the user picked or removed a model themselves. Only then does a
+     * selection that is *already empty* when a refresh lands stay empty; a
+     * selection the refresh's prune emptied is refilled either way (see
+     * [publishCatalog]).
      */
     private var userTouchedSelection = false
 
@@ -164,6 +164,11 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
      * at [SelectionStatus.Loading] lets that fetch decide between Ready and
      * Error exactly as before.
      *
+     * A valid-but-empty snapshot (the contract accepts `[]`) is treated the same
+     * way: publishing it would show an empty Ready screen and latch
+     * [catalogPublished], which is exactly the state the live fetch's
+     * Loading/Error path exists to cover.
+     *
      * Its `currency` figure is deliberately **not** published: the snapshot is
      * by definition older than the persisted live table (read in `init`) and
      * older than the registry default, so seeding rates from it would regress a
@@ -178,6 +183,10 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
             Log.w(TAG, "Bundled catalog could not be loaded", e)
             return
         }
+        if (loaded.models.isEmpty()) {
+            Log.w(TAG, "Bundled catalog is empty; leaving the state to the live fetch")
+            return
+        }
         publishCatalog(loaded, refillDefault = false)
         catalogPublished = true
         _statusState.value = SelectionStatus.Ready
@@ -185,9 +194,15 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
 
     /**
      * One catalog load cycle (Vite fetch effect body). On success: swap the
-     * catalog in, prune the selection to the loaded ids, fill the default
-     * primary (see [publishCatalog]), publish rates — persisting them only when
-     * the response published a usable table.
+     * catalog in, prune the selection to the loaded ids, fill the default primary
+     * (see [publishCatalog]), then publish the FX table — models first, rates
+     * second, so no recomposition ever prices the old models against the new
+     * table.
+     *
+     * A live response that validates to zero models is not an improvement over a
+     * snapshot that already has some: it would blank the screen, and the retry
+     * card only renders in [SelectionStatus.Error], so nothing would be left to
+     * recover with. The snapshot is kept instead.
      *
      * On failure (Part 06): when the bundled snapshot is already on screen the
      * failure is **silent** — the snapshot stays, status stays Ready, and the
@@ -202,16 +217,8 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
         if (!catalogPublished) {
             _statusState.value = SelectionStatus.Loading
         }
-        try {
-            val loaded = repository.fetchCatalog()
-            publishRates(loaded.rates, persist = true)
-            // `refillDefault = true`: the live ids may be disjoint from the
-            // bundled ones, in which case pruning leaves an empty selection —
-            // refill it unless the user emptied it on purpose.
-            publishCatalog(loaded, refillDefault = true)
-            catalogPublished = true
-            _errorMessageState.value = ""
-            _statusState.value = SelectionStatus.Ready
+        val loaded = try {
+            repository.fetchCatalog()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -219,49 +226,70 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
                 Log.w(TAG, "Live catalog unavailable; keeping the bundled snapshot", e)
                 _errorMessageState.value = ""
                 _statusState.value = SelectionStatus.Ready
-                return
+            } else {
+                // describeError(): the repository already maps every transport
+                // failure onto the Vite error vocabulary, so any non-cancellation
+                // failure carries a human-readable message.
+                _errorMessageState.value = e.message ?: "Failed to load models."
+                _statusState.value = SelectionStatus.Error
             }
-            // describeError(): the repository already maps every transport
-            // failure onto the Vite error vocabulary, so any non-cancellation
-            // failure carries a human-readable message.
-            _errorMessageState.value = e.message ?: "Failed to load models."
-            _statusState.value = SelectionStatus.Error
+            return
         }
+        if (loaded.models.isEmpty() && catalog.isNotEmpty()) {
+            Log.w(TAG, "Live catalog came back empty; keeping the bundled snapshot")
+            _errorMessageState.value = ""
+            _statusState.value = SelectionStatus.Ready
+            return
+        }
+        publishCatalog(loaded, refillDefault = true)
+        publishRates(loaded.rates)
+        catalogPublished = catalog.isNotEmpty()
+        _errorMessageState.value = ""
+        _statusState.value = SelectionStatus.Ready
     }
 
     /**
-     * Publish a live FX table, persisting it only when asked. Split from
-     * [publishCatalog] because the bundled snapshot's figure must not reach the
-     * UI at all (see [loadBundledCatalog]). An empty table means the response
-     * published no usable `currency`, so what is already in hand (cache, then
-     * registry default) is kept rather than regressing to the assumed rate on
-     * every reload.
+     * Publish a live FX table and cache it for the next launch. Split from
+     * [publishCatalog] because the bundled snapshot's figure must never reach
+     * this path (see [loadBundledCatalog]) — the invariant is "live rates only",
+     * enforced by the single call site rather than a flag. An empty table means
+     * the response published no usable `currency`, so what is already in hand
+     * (cache, then registry default) is kept rather than regressing to the
+     * assumed rate on every reload. The write is also safe to reach here:
+     * [ExchangeRateStore.persistRates] stays silent on I/O failure, so a storage
+     * problem cannot fail a cycle whose network response was fine.
      */
-    private suspend fun publishRates(rates: ExchangeRates, persist: Boolean) {
+    private suspend fun publishRates(rates: ExchangeRates) {
         if (rates.isEmpty()) return
         _ratesState.value = rates
-        if (persist) {
-            ExchangeRateStore.persistRates(getApplication(), rates)
-        }
+        ExchangeRateStore.persistRates(getApplication(), rates)
     }
 
     /**
-     * Make [loaded] the visible catalog: models, the pruned selection, and —
-     * when nothing is selected any more and either no primary was ever filled or
-     * the user has not touched the selection — a default primary. Shared by both
-     * sources so the bundled snapshot and the live response land in the UI
-     * through one code path.
+     * Make [loaded] the visible catalog: models, the pruned selection, and — when
+     * nothing is selected any more and either no primary was ever filled, this
+     * call's prune emptied the selection, or the user has not touched it — a
+     * default primary. Shared by both sources so the bundled snapshot and the
+     * live response land in the UI through one code path.
      *
-     * @param refillDefault whether an emptied selection may be refilled with row
-     * 0 even though [defaulted] is already set (a refresh, not the first load).
+     * @param refillDefault whether an *already empty* selection may be refilled
+     * with row 0 even though [defaulted] is already set (a refresh, not the first
+     * load). A selection this call emptied is refilled regardless: the model the
+     * user picked vanished with the old catalog, which is not the same as the
+     * user choosing to compare nothing.
      */
     private fun publishCatalog(loaded: Catalog, refillDefault: Boolean) {
+        val before = _selection.value.ids
         catalog = loaded.models
         _catalogState.value = loaded.models
         // Drop selections the (re)loaded catalog no longer contains, so
         // the limit check counts only models that are really compared.
         val allowed = loaded.models.map { it.id }.toSet()
         _selection.update { ModelSelectionReducer.reduce(it, SelectionAction.Prune(allowed)) }
+        val after = _selection.value.ids
+        // The live ids may be disjoint from the bundled ones, in which case the
+        // prune removes a pick the user made — an emptying they did not choose.
+        val emptiedByPrune = before.isNotEmpty() && after.isEmpty()
         // First load pre-selects the primary (display row 0) — the same model as
         // the first card in the picker grid. The flag is written here, not
         // inside the reducer, which stays pure — and only once a primary id
@@ -269,7 +297,8 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
         // later non-empty load would never fill display row 0.
         val primaryId = loaded.models.firstOrNull()?.id
         val needsPrimary = !defaulted ||
-            (refillDefault && !userTouchedSelection && _selection.value.ids.isEmpty())
+            emptiedByPrune ||
+            (refillDefault && !userTouchedSelection && after.isEmpty())
         if (primaryId != null && needsPrimary) {
             defaulted = true
             _selection.update {
