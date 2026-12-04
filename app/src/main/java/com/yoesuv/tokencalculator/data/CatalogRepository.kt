@@ -24,13 +24,6 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Part 04 — client for the model-catalog endpoint. The endpoint enforces
@@ -75,8 +68,10 @@ class CatalogRepository {
         val body = httpGet(endpoint, token)
         // `unknown`, not a typed list: nothing about the response is trusted
         // until validateCatalogRows (inside buildCatalog) has checked ids,
-        // names, and the price columns.
-        val rows = parsePlainRows(body)
+        // names, and the price columns. The JSON→rows step lives in
+        // CatalogJson.kt because the bundled snapshot (BundledCatalogSource)
+        // must be parsed and validated exactly the same way.
+        val rows = parseCatalogRows(body)
         return buildCatalog(rows)
     }
 
@@ -158,32 +153,6 @@ class CatalogRepository {
         }
 
     /**
-     * Parse the response body into plain maps/lists the contract's
-     * validation understands (the moral equivalent of `JSON.parse` on the
-     * wire body). A body that is not JSON — or is not an array — fails with
-     * the shape message before validation ever runs.
-     */
-    private fun parsePlainRows(body: String): List<Any?> {
-        val root = try {
-            Json.parseToJsonElement(body)
-        } catch (e: SerializationException) {
-            throw CatalogRequestException(SHAPE_MESSAGE)
-        }
-        val rows = root.toPlainAny()
-        return rows as? List<Any?>
-            ?: throw CatalogRequestException(SHAPE_MESSAGE)
-    }
-
-    /** JSON numbers become [Double], matching `JSON.parse`'s JS values. */
-    private fun JsonElement.toPlainAny(): Any? = when (this) {
-        is JsonNull -> null
-        is JsonPrimitive ->
-            if (isString) content else content.toDoubleOrNull() ?: content
-        is JsonArray -> map { it.toPlainAny() }
-        is JsonObject -> entries.associate { it.key to it.value.toPlainAny() }
-    }
-
-    /**
      * Resolve the catalog endpoint from raw config, failing closed on the
      * ways a mis-set `AI_MODELS_URL` misbehaves instead of erroring cleanly:
      *  - an empty or relative value makes the client hit the *current
@@ -227,7 +196,6 @@ class CatalogRepository {
 
     private companion object {
         const val TAG = "CatalogRepository"
-        const val SHAPE_MESSAGE = "The models API returned an unexpected response shape."
 
         /** How much of a rejected response body is logged (an error page can be huge). */
         const val ERROR_BODY_LIMIT = 2_000

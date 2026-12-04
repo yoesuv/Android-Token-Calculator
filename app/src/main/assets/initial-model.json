@@ -1,0 +1,1535 @@
+[
+  {
+    "id": "0aHQBtFbKu6yaanvuubO",
+    "context": 1048576,
+    "cutoff": null,
+    "modalities": [
+      "text",
+      "image",
+      "video"
+    ],
+    "name": "moonshotai/kimi-k3",
+    "released": {
+      "_seconds": 1784134800,
+      "_nanoseconds": 0
+    },
+    "max": 128000,
+    "input": 24,
+    "cache": 22,
+    "output": 250
+  },
+  {
+    "id": "1AD39VKoplUUVkGRiTTu",
+    "context": 1048576,
+    "cutoff": null,
+    "modalities": [
+      "text"
+    ],
+    "name": "z-ai/glm-5.2",
+    "released": {
+      "_seconds": 1781542800,
+      "_nanoseconds": 0
+    },
+    "input": 140,
+    "output": 440,
+    "cache": 26,
+    "max": 131072
+  },
+  {
+    "id": "1dlBJSA9h8J30hhAWiYu",
+    "cache": 7,
+    "context": 524288,
+    "cutoff": null,
+    "input": 68,
+    "modalities": [
+      "text",
+      "image"
+    ],
+    "name": "mistralai/mistral-large-4-0",
+    "output": 209,
+    "released": {
+      "_seconds": 1791219600,
+      "_nanoseconds": 0
+    },
+    "max": 262144
+  },
+  {
+    "id": "3dAfa8hmaTpoR8zjb2QK",
+    "cache": 20,
+    "context": 1100000,
+    "input": 200,
+    "modalities": [
+      "file",
+      "image",
+      "text"
+    ],
+    "name": "openai/gpt-6-sol",
+    "output": 1000,
+    "released": {
+      "_seconds": 1790010000,
+      "_nanoseconds": 0
+    },
+    "cutoff": {
+      "_seconds": 1776618000,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "45kaxL5fesC0c6VviHoI",
+    "cache": 10,
+    "context": 1050000,
+    "input": 200,
+    "modalities": [
+      "file",
+      "image",
+      "text"
+    ],
+    "name": "openai/gpt-6.1-sol",
+    "output": 1000,
+    "released": {
+      "_seconds": 1790614800,
+      "_nanoseconds": 0
+    },
+    "cutoff": {
+      "_seconds": 1777482000,
+      "_nanoseconds": 0
+    },
+    "max": 128000
+  },
+  {
+    "id": "4DYDSaAHyjdu0ktnPht5",
+    "cache": 5,
+    "context": 1000000,
+    "cutoff": null,
+    "input": 100,
+    "max": 64000,
+    "modalities": [
+      "text",
+      "image",
+      "video"
+    ],
+    "output": 270,
+    "released": {
+      "_seconds": 1796058000,
+      "_nanoseconds": 0
+    },
+    "name": "stepfun/step-5"
+  },
+  {
+    "id": "4z1fzCpxUehfk6sdLfQm",
+    "cache": 7,
+    "context": 1048576,
+    "cutoff": {
+      "_seconds": 1772298000,
+      "_nanoseconds": 0
+    },
+    "input": 150,
+    "max": 65566,
+    "modalities": [
+      "audio",
+      "file",
+      "image",
+      "text",
+      "video"
+    ],
+    "name": "google/gemini-4-hydrogen",
+    "output": 750,
+    "released": {
+      "_seconds": 1794416400,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "5sIpWRPf0EDtYzC48uAA",
+    "cache": 26,
+    "context": 1000000,
+    "cutoff": null,
+    "input": 140,
+    "max": 131072,
+    "modalities": [
+      "text",
+      "image",
+      "video"
+    ],
+    "name": "z-ai/glm-5.4",
+    "output": 440,
+    "released": {
+      "_seconds": 1796144400,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "6dygjwJqE7YJgZNXsI5z",
+    "name": "openai/gpt-6-luna-pro",
+    "input": 10,
+    "cache": 1,
+    "output": 50,
+    "modalities": [
+      "file",
+      "image",
+      "text"
+    ],
+    "released": {
+      "_seconds": 1790010000,
+      "_nanoseconds": 0
+    },
+    "context": 1100000,
+    "cutoff": {
+      "_seconds": 1779037200,
+      "_nanoseconds": 0
+    },
+    "max": 128000
+  },
+  {
+    "id": "6o5WzLi2usO7wpZJ92xf",
+    "cache": 3,
+    "context": 262144,
+    "cutoff": null,
+    "input": 13,
+    "modalities": [
+      "text"
+    ],
+    "name": "tencent/hy3",
+    "released": {
+      "_seconds": 1783270800,
+      "_nanoseconds": 0
+    },
+    "max": 128000,
+    "output": 52
+  },
+  {
+    "id": "8hY949IyO0mCbWc3Jagu",
+    "cache": 3,
+    "context": 1048576,
+    "cutoff": null,
+    "input": 100,
+    "max": 131072,
+    "modalities": [
+      "text"
+    ],
+    "name": "amazon/ergo-1.0",
+    "output": 300,
+    "released": {
+      "_seconds": 1796058000,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "8kAcysyCCj55nHWiziVq",
+    "cache": 7,
+    "context": 1000000,
+    "cutoff": null,
+    "input": 150,
+    "max": 393216,
+    "modalities": [
+      "text",
+      "image",
+      "video"
+    ],
+    "name": "qwen/qwen4-max",
+    "output": 450,
+    "released": {
+      "_seconds": 1794762000,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "9Si4rjbXC0TAQdH5HXji",
+    "cache": 10,
+    "context": 1050000,
+    "cutoff": {
+      "_seconds": 1780246800,
+      "_nanoseconds": 0
+    },
+    "input": 200,
+    "max": 128000,
+    "modalities": [
+      "file",
+      "image",
+      "text"
+    ],
+    "name": "openai/gpt-6.2-sol",
+    "output": 1000,
+    "released": {
+      "_seconds": 1794848400,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "9tDnrazovBkbCYMNSc34",
+    "cache": 100,
+    "context": 1050000,
+    "input": 1000,
+    "modalities": [
+      "file",
+      "image",
+      "text"
+    ],
+    "name": "openai/gpt-6-astra-pro",
+    "output": 5000,
+    "released": {
+      "_seconds": 1788454800,
+      "_nanoseconds": 0
+    },
+    "cutoff": {
+      "_seconds": 1777482000,
+      "_nanoseconds": 0
+    },
+    "max": 128000
+  },
+  {
+    "id": "BGv4I4SghXpvMvE9sWGQ",
+    "cache": 16,
+    "context": 262144,
+    "cutoff": null,
+    "input": 95,
+    "modalities": [
+      "text",
+      "image"
+    ],
+    "name": "moonshotai/kimi-k2.6",
+    "output": 400,
+    "released": {
+      "_seconds": 1776618000,
+      "_nanoseconds": 0
+    },
+    "max": 262144
+  },
+  {
+    "id": "DCXcS1E23xUhSY1DLgyd",
+    "cache": 20,
+    "context": 1100000,
+    "input": 200,
+    "modalities": [
+      "file",
+      "image",
+      "text"
+    ],
+    "name": "openai/gpt-6-sol-pro",
+    "output": 1000,
+    "released": {
+      "_seconds": 1790010000,
+      "_nanoseconds": 0
+    },
+    "cutoff": {
+      "_seconds": 1776618000,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "F5lyG4OnD2hmzHsdjBCr",
+    "cache": 1,
+    "context": 1048576,
+    "cutoff": null,
+    "modalities": [
+      "text",
+      "image",
+      "audio",
+      "video"
+    ],
+    "name": "xiaomi/mimo-v2.6-flash",
+    "released": {
+      "_seconds": 1789923600,
+      "_nanoseconds": 0
+    },
+    "input": 14,
+    "output": 28,
+    "max": 131072
+  },
+  {
+    "id": "FQuEfJbrZAGbHZhd8iIO",
+    "cache": 15,
+    "context": 1048576,
+    "cutoff": null,
+    "input": 125,
+    "modalities": [
+      "text",
+      "image",
+      "video",
+      "file"
+    ],
+    "name": "meta/muse-spark-1.3",
+    "output": 425,
+    "released": {
+      "_seconds": 1788282000,
+      "_nanoseconds": 0
+    },
+    "max": 131072
+  },
+  {
+    "id": "FjC9yZKddMmaLaClvbKC",
+    "cache": 30,
+    "context": 1000000,
+    "input": 300,
+    "modalities": [
+      "text",
+      "image",
+      "file"
+    ],
+    "name": "anthropic/claude-sonnet-4.6",
+    "output": 1500,
+    "released": {
+      "_seconds": 1771261200,
+      "_nanoseconds": 0
+    },
+    "cutoff": {
+      "_seconds": 1756573200,
+      "_nanoseconds": 0
+    },
+    "max": 128000
+  },
+  {
+    "id": "FuFqVTYncyXW1AmGKrbO",
+    "cache": 40,
+    "context": 1050000,
+    "cutoff": {
+      "_seconds": 1777568400,
+      "_nanoseconds": 0
+    },
+    "input": 800,
+    "max": 128000,
+    "modalities": [
+      "file",
+      "image",
+      "text"
+    ],
+    "name": "openai/gpt-6.2-astra",
+    "output": 4000,
+    "released": {
+      "_seconds": 1794848400,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "G696Dd5z2OMrF9OHEBod",
+    "cache": 20,
+    "context": 1000000,
+    "cutoff": {
+      "_seconds": 1780246800,
+      "_nanoseconds": 0
+    },
+    "input": 800,
+    "max": 128000,
+    "modalities": [
+      "text",
+      "image",
+      "file"
+    ],
+    "name": "anthropic/claude-fable-5.2",
+    "output": 4000,
+    "released": {
+      "_seconds": 1794157200,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "GCvi3B3oQd2ShWUKQnIz",
+    "cache": 20,
+    "context": 1048576,
+    "cutoff": null,
+    "input": 400,
+    "max": 65536,
+    "modalities": [
+      "audio",
+      "file",
+      "image",
+      "text",
+      "video"
+    ],
+    "name": "google/gemini-4-argon",
+    "output": 2000,
+    "released": {
+      "_seconds": 1791824400,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "GOARfRMZdBqTwp76bLpu",
+    "cache": 3,
+    "context": 1048576,
+    "cutoff": null,
+    "input": 30,
+    "max": 262144,
+    "modalities": [
+      "text",
+      "image"
+    ],
+    "name": "thinkingmachines/inkling-2-small",
+    "output": 100,
+    "released": {
+      "_seconds": 1794157200,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "GR6rXyCER6mpOD7hMumS",
+    "cache": 1,
+    "context": 1046576,
+    "cutoff": null,
+    "input": 10,
+    "max": null,
+    "modalities": [
+      "text",
+      "image",
+      "video",
+      "audio",
+      "file"
+    ],
+    "name": "meta/muse-ember",
+    "output": 50,
+    "released": {
+      "_seconds": 1794157200,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "H4HK4Cz1cqqJ1FJsLWrk",
+    "cache": 100,
+    "input": 1000,
+    "modalities": [
+      "file",
+      "image",
+      "text"
+    ],
+    "name": "openai/gpt-6-astra",
+    "output": 5000,
+    "released": {
+      "_seconds": 1788454800,
+      "_nanoseconds": 0
+    },
+    "context": 1050000,
+    "cutoff": {
+      "_seconds": 1777482000,
+      "_nanoseconds": 0
+    },
+    "max": 128000,
+    "currency": [
+      {
+        "IDR": 18290
+      }
+    ]
+  },
+  {
+    "id": "HW3qcof97EIwkwdU3N31",
+    "cache": 40,
+    "context": 1050000,
+    "cutoff": {
+      "_seconds": 1771174800,
+      "_nanoseconds": 0
+    },
+    "input": 200,
+    "modalities": [
+      "file",
+      "image",
+      "text"
+    ],
+    "name": "openai/gpt-5.6-sol",
+    "output": 1000,
+    "released": {
+      "_seconds": 1783530000,
+      "_nanoseconds": 0
+    },
+    "max": 128000
+  },
+  {
+    "id": "Isos8L5eWz4S5ElPzJ4m",
+    "cache": 0,
+    "context": 1050000,
+    "cutoff": null,
+    "input": 43,
+    "modalities": [
+      "text"
+    ],
+    "name": "xiaomi/mimo-v2.5-pro",
+    "output": 87,
+    "released": {
+      "_seconds": 1776790800,
+      "_nanoseconds": 0
+    },
+    "max": 128000
+  },
+  {
+    "id": "LXeHpsZCVZMTRhI5A1Ru",
+    "cache": 20,
+    "context": 1000000,
+    "input": 200,
+    "modalities": [
+      "text",
+      "image",
+      "file"
+    ],
+    "name": "anthropic/claude-sonnet-5.5",
+    "output": 1000,
+    "released": {
+      "_seconds": 1790528400,
+      "_nanoseconds": 0
+    },
+    "cutoff": {
+      "_seconds": 1782752400,
+      "_nanoseconds": 0
+    },
+    "max": 128000
+  },
+  {
+    "id": "NBLHpNyJpHaPsfp8ujwx",
+    "cache": 9,
+    "context": 1048576,
+    "cutoff": null,
+    "input": 37,
+    "name": "z-ai/glm-5.3-flashx",
+    "modalities": [
+      "text",
+      "image",
+      "video"
+    ],
+    "output": 125,
+    "released": {
+      "_seconds": 1789664400,
+      "_nanoseconds": 0
+    },
+    "max": 131072
+  },
+  {
+    "id": "Nrwzp0UmJ0vFubi7udPs",
+    "cache": 4,
+    "context": 262144,
+    "cutoff": null,
+    "input": 20,
+    "modalities": [
+      "text",
+      "image",
+      "video"
+    ],
+    "name": "stepfun/step-3.7-flash",
+    "output": 115,
+    "released": {
+      "_seconds": 1779901200,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "Nt6jqNu9woLuKxGTss7n",
+    "cache": 3,
+    "context": 131072,
+    "cutoff": {
+      "_seconds": 1719680400,
+      "_nanoseconds": 0
+    },
+    "input": 3,
+    "modalities": [
+      "text"
+    ],
+    "name": "openai/gpt-oss-120b",
+    "output": 17,
+    "released": {
+      "_seconds": 1754326800,
+      "_nanoseconds": 0
+    },
+    "max": 131072
+  },
+  {
+    "id": "OvxKvBEMAU51dRiSQ2K3",
+    "cache": 50,
+    "context": 1000000,
+    "input": 500,
+    "modalities": [
+      "text",
+      "image",
+      "file"
+    ],
+    "name": "anthropic/claude-opus-5",
+    "output": 2500,
+    "released": {
+      "_seconds": 1784826000,
+      "_nanoseconds": 0
+    },
+    "cutoff": {
+      "_seconds": 1780160400,
+      "_nanoseconds": 0
+    },
+    "max": 128000
+  },
+  {
+    "id": "P3HT97PQm43fNNfImUjs",
+    "context": 1048576,
+    "cutoff": null,
+    "modalities": [
+      "text"
+    ],
+    "name": "deepseek/deepseek-v4-pro-0813",
+    "released": {
+      "_seconds": 1786467600,
+      "_nanoseconds": 0
+    },
+    "output": 198,
+    "input": 23,
+    "cache": 7,
+    "max": 384000
+  },
+  {
+    "id": "PB3LXXrRR1I1amr1fksG",
+    "cache": 7,
+    "context": 1048576,
+    "cutoff": null,
+    "input": 75,
+    "modalities": [
+      "text",
+      "image",
+      "video",
+      "file",
+      "audio"
+    ],
+    "name": "google/gemini-3.7-flash",
+    "output": 375,
+    "released": {
+      "_seconds": 1786554000,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "QwhaTK57YImqBB29F4fC",
+    "cache": 0,
+    "context": 524288,
+    "cutoff": null,
+    "input": 5,
+    "max": 131072,
+    "modalities": [
+      "text"
+    ],
+    "name": "upstage/solar-mini4",
+    "output": 20,
+    "released": {
+      "_seconds": 1790096400,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "RLC6WfoOdn4G3yjLUGdY",
+    "cache": 1,
+    "context": 1000000,
+    "cutoff": null,
+    "input": 15,
+    "max": 524288,
+    "modalities": [
+      "text",
+      "image",
+      "video"
+    ],
+    "name": "minimax/minimax-m3.1-flash",
+    "output": 60,
+    "released": {
+      "_seconds": 1792342800,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "Rw81xtVgmYqjgjpLmDCo",
+    "cache": 1,
+    "context": 524288,
+    "cutoff": null,
+    "input": 10,
+    "max": 131072,
+    "modalities": [
+      "text"
+    ],
+    "name": "upstage/solar-mini-4-5",
+    "output": 40,
+    "released": {
+      "_seconds": 1795453200,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "Sq8ACaITVFNBDgRkIeC2",
+    "cache": 20,
+    "context": 1000000,
+    "input": 200,
+    "modalities": [
+      "text",
+      "image",
+      "file"
+    ],
+    "name": "anthropic/claude-sonnet-5",
+    "output": 1000,
+    "released": {
+      "_seconds": 1782752400,
+      "_nanoseconds": 0
+    },
+    "cutoff": {
+      "_seconds": 1769792400,
+      "_nanoseconds": 0
+    },
+    "max": 128000
+  },
+  {
+    "id": "TrU12SrU26vLVJfqbxOF",
+    "cache": 50,
+    "context": 500000,
+    "input": 200,
+    "modalities": [
+      "text",
+      "image",
+      "file"
+    ],
+    "name": "x-ai/grok-4.6",
+    "output": 600,
+    "released": {
+      "_seconds": 1786467600,
+      "_nanoseconds": 0
+    },
+    "cutoff": {
+      "_seconds": 1769878800,
+      "_nanoseconds": 0
+    },
+    "max": 500000
+  },
+  {
+    "id": "UAi2T1AZCQtz86m66a8p",
+    "cache": 2,
+    "context": 1050000,
+    "cutoff": {
+      "_seconds": 1771174800,
+      "_nanoseconds": 0
+    },
+    "input": 20,
+    "name": "openai/gpt-5.6-luna",
+    "modalities": [
+      "file",
+      "image",
+      "text"
+    ],
+    "output": 120,
+    "released": {
+      "_seconds": 1783530000,
+      "_nanoseconds": 0
+    },
+    "max": 128000
+  },
+  {
+    "id": "W01Ar8HSIJVLD1RubDO3",
+    "cache": 1,
+    "context": 524288,
+    "cutoff": null,
+    "input": 9,
+    "modalities": [
+      "text"
+    ],
+    "name": "upstage/solar-pro4",
+    "output": 36,
+    "released": {
+      "_seconds": 1786294800,
+      "_nanoseconds": 0
+    },
+    "max": 131072
+  },
+  {
+    "id": "W3P9aMuGnEGqbHfGxZ01",
+    "cache": 6,
+    "context": 204800,
+    "cutoff": null,
+    "input": 30,
+    "name": "minimax/minimax-m2.7",
+    "modalities": [
+      "text"
+    ],
+    "output": 120,
+    "released": {
+      "_seconds": 1773766800,
+      "_nanoseconds": 0
+    },
+    "max": 131072
+  },
+  {
+    "id": "YQjTx4hsBuzNVT9NUQl5",
+    "cache": 10,
+    "context": 200000,
+    "input": 100,
+    "modalities": [
+      "text",
+      "image",
+      "file"
+    ],
+    "name": "anthropic/claude-haiku-4.5",
+    "output": 500,
+    "released": {
+      "_seconds": 1760461200,
+      "_nanoseconds": 0
+    },
+    "cutoff": {
+      "_seconds": 1740675600,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "YUEITJmj7XNs4to9edKr",
+    "cache": 1,
+    "context": 1000000,
+    "cutoff": {
+      "_seconds": 1780246800,
+      "_nanoseconds": 0
+    },
+    "input": 10,
+    "modalities": [
+      "text",
+      "image",
+      "file"
+    ],
+    "name": "anthropic/claude-haiku-5.5",
+    "output": 50,
+    "released": {
+      "_seconds": 1791306000,
+      "_nanoseconds": 0
+    },
+    "max": 128000
+  },
+  {
+    "id": "YXXgvP2UvotoLWoCbjdQ",
+    "cache": 0,
+    "context": 1000000,
+    "cutoff": null,
+    "input": 3,
+    "modalities": [
+      "text",
+      "image",
+      "video"
+    ],
+    "name": "qwen/qwen3.7-flash",
+    "output": 13,
+    "released": {
+      "_seconds": 1785085200,
+      "_nanoseconds": 0
+    },
+    "max": 65536
+  },
+  {
+    "id": "YcOPNzqxrNKTSUK6DBik",
+    "context": 1048576,
+    "cutoff": null,
+    "input": 125,
+    "max": 131072,
+    "modalities": [
+      "text",
+      "image",
+      "video",
+      "file",
+      "audio"
+    ],
+    "name": "meta/muse-spark-open",
+    "output": 425,
+    "released": {
+      "_seconds": 1791997200,
+      "_nanoseconds": 0
+    },
+    "cache": 15
+  },
+  {
+    "id": "ZInL4rhUYgSU0I3uqZyv",
+    "name": "openai/gpt-6-luna",
+    "released": {
+      "_seconds": 1790010000,
+      "_nanoseconds": 0
+    },
+    "input": 10,
+    "cache": 1,
+    "output": 50,
+    "modalities": [
+      "file",
+      "image",
+      "text"
+    ],
+    "context": 1100000,
+    "cutoff": {
+      "_seconds": 1779037200,
+      "_nanoseconds": 0
+    },
+    "max": 128000
+  },
+  {
+    "id": "aIP5FVITYxQNnB23fnyV",
+    "cache": 1,
+    "context": 1000000,
+    "cutoff": null,
+    "input": 2,
+    "modalities": [
+      "text",
+      "image",
+      "video"
+    ],
+    "name": "qwen/qwen3.8-27b",
+    "output": 435,
+    "released": {
+      "_seconds": 1786640400,
+      "_nanoseconds": 0
+    },
+    "max": 131072
+  },
+  {
+    "id": "crwkZVTxkXdJeIDdMW8y",
+    "cache": 2,
+    "context": 1048576,
+    "cutoff": null,
+    "input": 14,
+    "modalities": [
+      "text"
+    ],
+    "name": "deepseek/deepseek-v4-flash-0423",
+    "output": 28,
+    "released": {
+      "_seconds": 1776963600,
+      "_nanoseconds": 0
+    },
+    "max": 943718
+  },
+  {
+    "id": "cxxzPoRAZTI8sNcsZ6eW",
+    "cache": 20,
+    "context": 1048576,
+    "cutoff": null,
+    "input": 400,
+    "max": 943718,
+    "modalities": [
+      "text",
+      "image",
+      "video",
+      "file",
+      "audio"
+    ],
+    "name": "meta/muse-wonder",
+    "output": 2000,
+    "released": {
+      "_seconds": 1791738000,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "dWRoltOQk2nkyUiYI2Z0",
+    "cache": 0,
+    "context": 1050000,
+    "cutoff": null,
+    "modalities": [
+      "text",
+      "audio",
+      "image",
+      "video"
+    ],
+    "name": "xiaomi/mimo-v2.5",
+    "released": {
+      "_seconds": 1776790800,
+      "_nanoseconds": 0
+    },
+    "input": 14,
+    "output": 28,
+    "max": 128000
+  },
+  {
+    "id": "fsIoXop29IYtwT5kgp9d",
+    "context": 1310720,
+    "cutoff": null,
+    "modalities": [
+      "text"
+    ],
+    "name": "z-ai/glm-5.3",
+    "released": {
+      "_seconds": 1786986000,
+      "_nanoseconds": 0
+    },
+    "input": 140,
+    "output": 440,
+    "cache": 26,
+    "max": 131072
+  },
+  {
+    "id": "gxRwj4Vv2YpejSwEXytR",
+    "cache": 15,
+    "context": 1048576,
+    "cutoff": {
+      "_seconds": 1772298000,
+      "_nanoseconds": 0
+    },
+    "input": 300,
+    "max": 65536,
+    "modalities": [
+      "audio",
+      "file",
+      "image",
+      "text",
+      "video"
+    ],
+    "name": "google/gemini-4-neon",
+    "output": 1500,
+    "released": {
+      "_seconds": 1794934800,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "hlhpQNMQPNlyYKcPlDlY",
+    "cache": 1,
+    "context": 1048576,
+    "cutoff": null,
+    "modalities": [
+      "text"
+    ],
+    "name": "deepseek/deepseek-v4-flash-0731",
+    "released": {
+      "_seconds": 1785430800,
+      "_nanoseconds": 0
+    },
+    "input": 13,
+    "output": 26,
+    "max": 943718
+  },
+  {
+    "id": "iDcYT0OHwPcEA40k0u5l",
+    "cache": 20,
+    "context": 1048576,
+    "cutoff": null,
+    "input": 400,
+    "max": 65536,
+    "modalities": [
+      "audio",
+      "file",
+      "image",
+      "text",
+      "video"
+    ],
+    "name": "google/gemini-4-carbon",
+    "output": 2000,
+    "released": {
+      "_seconds": 1794243600,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "iWLKMqvc3I0cWvyeoVYf",
+    "cache": 1,
+    "context": 1000000,
+    "cutoff": null,
+    "input": 15,
+    "modalities": [
+      "text",
+      "image",
+      "video"
+    ],
+    "name": "qwen/qwen3.8-flash",
+    "output": 47,
+    "released": {
+      "_seconds": 1787677200,
+      "_nanoseconds": 0
+    },
+    "max": 131072
+  },
+  {
+    "id": "iawDeq8umNl1kr17Qn7v",
+    "cache": 1,
+    "context": 1048576,
+    "cutoff": null,
+    "input": 15,
+    "max": 131072,
+    "modalities": [
+      "text",
+      "image"
+    ],
+    "name": "deepseek/deepseek-v4.1-flash-1017",
+    "output": 60,
+    "released": {
+      "_seconds": 1792170000,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "ij6DlAKjfCVmI71g0ta6",
+    "cache": 6,
+    "context": 1000000,
+    "cutoff": null,
+    "input": 32,
+    "modalities": [
+      "text",
+      "image"
+    ],
+    "name": "qwen/qwen3.7-plus",
+    "output": 128,
+    "released": {
+      "_seconds": 1780419600,
+      "_nanoseconds": 0
+    },
+    "max": 131072
+  },
+  {
+    "id": "k8Df1QlO0YfSWQbaNA29",
+    "released": {
+      "_seconds": 1792947600,
+      "_nanoseconds": 0
+    },
+    "max": 128000,
+    "context": 1050000,
+    "cutoff": {
+      "_seconds": 1780246800,
+      "_nanoseconds": 0
+    },
+    "cache": 5,
+    "output": 500,
+    "name": "openai/gpt-6.1-terra",
+    "modalities": [
+      "text",
+      "image",
+      "file"
+    ],
+    "input": 100
+  },
+  {
+    "id": "kYRt5dHlCjynX1tIgOD6",
+    "cache": 20,
+    "context": 1000000,
+    "input": 400,
+    "modalities": [
+      "text",
+      "image",
+      "file"
+    ],
+    "name": "anthropic/claude-opus-5.5",
+    "output": 2000,
+    "released": {
+      "_seconds": 1790010000,
+      "_nanoseconds": 0
+    },
+    "cutoff": {
+      "_seconds": 1782752400,
+      "_nanoseconds": 0
+    },
+    "max": 128000
+  },
+  {
+    "id": "mjncQZ6u3cDdDbrycRwn",
+    "context": 1050000,
+    "cutoff": null,
+    "input": 43,
+    "modalities": [
+      "text",
+      "image",
+      "video",
+      "audio"
+    ],
+    "name": "xiaomi/mimo-v2.6-pro",
+    "output": 87,
+    "released": {
+      "_seconds": 1789923600,
+      "_nanoseconds": 0
+    },
+    "cache": 1,
+    "max": 131072
+  },
+  {
+    "id": "n2Z2lukGRmc4wraPKEDI",
+    "cache": 25,
+    "context": 1000000,
+    "input": 1000,
+    "modalities": [
+      "text",
+      "image",
+      "file"
+    ],
+    "name": "anthropic/claude-fable-5.1",
+    "output": 5000,
+    "released": {
+      "_seconds": 1788195600,
+      "_nanoseconds": 0
+    },
+    "cutoff": {
+      "_seconds": 1782752400,
+      "_nanoseconds": 0
+    },
+    "max": 128000
+  },
+  {
+    "id": "nIwdkf7MnOmSxKszyBwM",
+    "cache": 0,
+    "context": 1048576,
+    "cutoff": null,
+    "input": 10,
+    "modalities": [
+      "text",
+      "image",
+      "video",
+      "file"
+    ],
+    "name": "meta/muse-spark-1.3-contributor",
+    "output": 20,
+    "released": {
+      "_seconds": 1788282000,
+      "_nanoseconds": 0
+    },
+    "max": 131072
+  },
+  {
+    "id": "pVq9Av9a3cDTaEg2Ujw0",
+    "cache": 20,
+    "context": 1050000,
+    "cutoff": {
+      "_seconds": 1771174800,
+      "_nanoseconds": 0
+    },
+    "input": 200,
+    "modalities": [
+      "file",
+      "image",
+      "text"
+    ],
+    "name": "openai/gpt-5.6-terra",
+    "output": 1200,
+    "released": {
+      "_seconds": 1783530000,
+      "_nanoseconds": 0
+    },
+    "max": 128000
+  },
+  {
+    "id": "phWLEAW4VS0qZyXsFo0C",
+    "context": 262144,
+    "cutoff": null,
+    "modalities": [
+      "text",
+      "image"
+    ],
+    "name": "moonshotai/kimi-k2.7-code",
+    "released": {
+      "_seconds": 1781197200,
+      "_nanoseconds": 0
+    },
+    "max": 262144,
+    "input": 95,
+    "output": 400,
+    "cache": 19
+  },
+  {
+    "id": "qmCsBtpH6oCbIL9HPHHw",
+    "cache": 50,
+    "context": 500000,
+    "input": 200,
+    "modalities": [
+      "text",
+      "image",
+      "file"
+    ],
+    "name": "x-ai/grok-4.7",
+    "output": 600,
+    "released": {
+      "_seconds": 1789923600,
+      "_nanoseconds": 0
+    },
+    "cutoff": {
+      "_seconds": 1780160400,
+      "_nanoseconds": 0
+    },
+    "max": 500000
+  },
+  {
+    "id": "sHXk4cisbh3zrzrCONYW",
+    "cache": 7,
+    "context": 1048576,
+    "cutoff": null,
+    "input": 75,
+    "modalities": [
+      "text",
+      "image",
+      "video",
+      "file",
+      "audio"
+    ],
+    "name": "google/gemini-3.8-flash",
+    "output": 375,
+    "released": {
+      "_seconds": 1788282000,
+      "_nanoseconds": 0
+    },
+    "max": 64000
+  },
+  {
+    "id": "t07flhKQRLcHakCSM7mQ",
+    "cache": 25,
+    "context": 1048576,
+    "cutoff": null,
+    "input": 200,
+    "max": 131072,
+    "modalities": [
+      "text"
+    ],
+    "name": "qwen/qwen3.8-2.4t-a95b",
+    "output": 600,
+    "released": {
+      "_seconds": 1786467600,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "t1xGtbuT7qpPKcvhSZSO",
+    "cache": 4,
+    "context": 1048576,
+    "cutoff": null,
+    "input": 83,
+    "output": 250,
+    "max": 64000,
+    "name": "tencent/hy4",
+    "released": {
+      "_seconds": 1793725200,
+      "_nanoseconds": 0
+    },
+    "modalities": [
+      "text",
+      "image"
+    ]
+  },
+  {
+    "id": "tlMqm0xhixbD0PJ058rP",
+    "cache": 20,
+    "context": 1048576,
+    "cutoff": null,
+    "input": 200,
+    "max": 131072,
+    "modalities": [
+      "text",
+      "image",
+      "video"
+    ],
+    "name": "moonshotai/kimi-k3.1-pro",
+    "released": {
+      "_seconds": 1792688400,
+      "_nanoseconds": 0
+    },
+    "output": 1000
+  },
+  {
+    "id": "uCb3yCmGZdjmsY3S4kNb",
+    "cache": 6,
+    "context": 1048576,
+    "cutoff": null,
+    "input": 23,
+    "modalities": [
+      "text",
+      "image",
+      "video"
+    ],
+    "name": "minimax/minimax-m3",
+    "output": 120,
+    "released": {
+      "_seconds": 1780160400,
+      "_nanoseconds": 0
+    },
+    "max": 512000
+  },
+  {
+    "id": "vy89f4UscQCeGj4wPzZP",
+    "cache": 25,
+    "context": 1000000,
+    "cutoff": null,
+    "input": 200,
+    "modalities": [
+      "text",
+      "image",
+      "video"
+    ],
+    "name": "qwen/qwen3.8-max-0902",
+    "output": 600,
+    "released": {
+      "_seconds": 1788368400,
+      "_nanoseconds": 0
+    },
+    "max": 131072
+  },
+  {
+    "id": "wSpRrbyZryyXuJzuaaoq",
+    "cache": 1,
+    "context": 1048576,
+    "cutoff": null,
+    "input": 7,
+    "max": 65536,
+    "modalities": [
+      "text",
+      "image"
+    ],
+    "name": "tencent/hy4-flash",
+    "output": 28,
+    "released": {
+      "_seconds": 1794762000,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "xNLriJgP52LZRPeh2NCY",
+    "cache": 5,
+    "context": 1000000,
+    "cutoff": null,
+    "input": 80,
+    "max": 262144,
+    "modalities": [
+      "text",
+      "image",
+      "video"
+    ],
+    "name": "minimax/minimax-m4",
+    "output": 310,
+    "released": {
+      "_seconds": 1796230800,
+      "_nanoseconds": 0
+    }
+  },
+  {
+    "id": "ym9CqqFDaME1PtIT0Tej",
+    "cache": 10,
+    "context": 1050000,
+    "input": 200,
+    "modalities": [
+      "file",
+      "image",
+      "text"
+    ],
+    "name": "openai/gpt-6.1-sol-pro",
+    "output": 1000,
+    "released": {
+      "_seconds": 1790614800,
+      "_nanoseconds": 0
+    },
+    "cutoff": {
+      "_seconds": 1777482000,
+      "_nanoseconds": 0
+    },
+    "max": 128000
+  },
+  {
+    "id": "zjmnyikiSG1hoZjRHhrk",
+    "cache": 1,
+    "context": 1048576,
+    "cutoff": null,
+    "modalities": [
+      "text",
+      "image"
+    ],
+    "name": "deepseek/deepseek-v4.1-flash",
+    "released": {
+      "_seconds": 1788973200,
+      "_nanoseconds": 0
+    },
+    "max": 384000,
+    "input": 30,
+    "output": 120
+  },
+  {
+    "id": "zoAwHxoVS39hRkfHIWEa",
+    "context": 1310720,
+    "cutoff": null,
+    "modalities": [
+      "text",
+      "image",
+      "video"
+    ],
+    "name": "z-ai/glm-5.3-flash",
+    "output": 50,
+    "released": {
+      "_seconds": 1787677200,
+      "_nanoseconds": 0
+    },
+    "input": 15,
+    "cache": 3,
+    "max": 131072
+  }
+]
