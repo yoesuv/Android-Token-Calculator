@@ -14,6 +14,9 @@ import org.junit.Test
  */
 class CatalogValidationTest {
 
+    /** Sentinel: the row simply does not carry a `description` key. */
+    private object Absent
+
     private fun row(
         id: String = "m1",
         name: String = "openai/gpt-4o",
@@ -22,6 +25,7 @@ class CatalogValidationTest {
         context: Any? = 128_000.0,
         max: Any? = null,
         currency: Any? = null,
+        description: Any? = Absent,
     ): Map<String, Any?> = buildMap {
         put("id", id)
         put("name", name)
@@ -30,6 +34,7 @@ class CatalogValidationTest {
         put("context", context)
         if (max != null) put("max", max)
         if (currency != null) put("currency", currency)
+        if (description !== Absent) put("description", description)
         put("modalities", listOf("text"))
     }
 
@@ -125,5 +130,50 @@ class CatalogValidationTest {
         // the typed field just filtered out.
         val catalog = buildCatalog(listOf(row(currency = listOf(mapOf("IDR" to 15_000.0), "junk"))))
         assertEquals(15_000.0, catalog.rates.getValue("IDR"), 0.0)
+    }
+
+    // -----------------------------------------------------------------
+    // description: optional and unvalidated, so it degrades instead of
+    // rejecting a row whose prices and identity are fine
+    // -----------------------------------------------------------------
+
+    @Test
+    fun `row without a description yields null`() {
+        val models = validateCatalogRows(listOf(row()))
+        assertNull(models.single().description)
+    }
+
+    @Test
+    fun `non-string description degrades to null instead of rejecting the row`() {
+        val models = validateCatalogRows(listOf(row(description = 42)))
+        assertNull(models.single().description)
+        // The rest of the row is untouched by the bad blurb.
+        assertEquals(200.0, models.single().input, 0.0)
+    }
+
+    @Test
+    fun `blank description becomes null`() {
+        val models = validateCatalogRows(listOf(row(description = "   \n\t ")))
+        assertNull(models.single().description)
+    }
+
+    @Test
+    fun `description is trimmed and its hard wraps collapsed`() {
+        // The catalog hard-wraps prose at a column; the mapper is the one place
+        // that turns it back into single-spaced sentences.
+        val models = validateCatalogRows(
+            listOf(row(description = "  First line\n continues\there  \n\n and ends.  ")),
+        )
+        assertEquals("First line continues here and ends.", models.single().description)
+    }
+
+    @Test
+    fun `normalized description reaches the display model`() {
+        val catalog = buildCatalog(
+            listOf(row(id = "8hY949IyO0mCbWc3Jagu", description = "Amazon Ergo is\n a model. ")),
+        )
+        val model = catalog.models.single()
+        assertEquals("8hY949IyO0mCbWc3Jagu", model.id)
+        assertEquals("Amazon Ergo is a model.", model.description)
     }
 }

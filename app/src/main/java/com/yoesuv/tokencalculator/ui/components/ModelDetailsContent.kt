@@ -1,5 +1,6 @@
 package com.yoesuv.tokencalculator.ui.components
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.yoesuv.tokencalculator.R
 import com.yoesuv.tokencalculator.domain.CatalogDateFormat
@@ -59,10 +61,12 @@ import com.yoesuv.tokencalculator.domain.editablePriceText
 import com.yoesuv.tokencalculator.domain.formatPriceInfo
 import com.yoesuv.tokencalculator.domain.formatModalities
 import com.yoesuv.tokencalculator.domain.formatTokens
+import com.yoesuv.tokencalculator.domain.makeFx
 import com.yoesuv.tokencalculator.domain.parsePriceInput
 import com.yoesuv.tokencalculator.domain.sanitizeBalanceInput
 import com.yoesuv.tokencalculator.ui.theme.MonoLabel
 import com.yoesuv.tokencalculator.ui.theme.MonoSmall
+import com.yoesuv.tokencalculator.ui.theme.TokenCalculatorTheme
 
 /**
  * Content width at which pricing and specs sit side by side. Below it (phone
@@ -91,7 +95,15 @@ private val CardShape = RoundedCornerShape(16.dp)
  *
  * Layout: a tonal header, then a pricing card and a specifications card.
  * Adaptive by content width — stacked below [WIDE_LAYOUT_MIN_WIDTH], side by
- * side at or above it.
+ * side at or above it. The header blurb is bounded by height too: see
+ * [compact], which the hosts set from their window (short landscape windows,
+ * the narrow inline details pane) so prices are never pushed off-screen by a
+ * marketing paragraph.
+ *
+ * @param compact height-Compact host (phone landscape sheet, or the narrow
+ *   inline details pane): the description starts clamped to
+ *   [COMPACT_BLURB_MAX_LINES] lines with a **Show more** toggle. Full text
+ *   elsewhere.
  */
 @Composable
 fun ModelDetailsContent(
@@ -101,6 +113,7 @@ fun ModelDetailsContent(
     onSavePrice: (kind: PriceKind, centsPerMillion: Double) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     var editing by remember { mutableStateOf<PriceKind?>(null) }
     Column(
@@ -136,7 +149,7 @@ fun ModelDetailsContent(
                         }
                     }
 
-                    ModelHeader(current)
+                    ModelHeader(current, compact)
                     Spacer(Modifier.height(12.dp))
 
                     // The cache row renders even when unpublished ("—" + editor with an
@@ -227,38 +240,113 @@ fun ModelDetailsContent(
     }
 }
 
-/** Tonal header: provider mark, display name, full model ID, and provider. */
+/**
+ * Blurb clamp for a height-Compact host. Three lines of `bodySmall` fit under
+ * the headline in a landscape sheet (~360 dp tall at 914x411) and in the
+ * ~300 dp-wide inline details pane, while still leaving the Pricing card on
+ * the first screen; the full text is one **Show more** tap away.
+ */
+private const val COMPACT_BLURB_MAX_LINES = 3
+
+/**
+ * Tonal header: provider mark, display name, the full model ID, then either the
+ * model's own description or — when the catalog publishes none — the provider.
+ * The description spans the header's whole width beneath the mark row, so the
+ * header height follows the blurb, and it is never hidden: hosts with little
+ * room ([compact]) clamp it to [COMPACT_BLURB_MAX_LINES] lines and offer
+ * **Show more**, so the rest stays one tap away instead of being lost.
+ *
+ * @param compact start clamped in a height-Compact host (see
+ *   [ModelDetailsContent]). Only the blurb is affected; the mark, the display
+ *   name and the model ID always render in full.
+ */
 @Composable
-private fun ModelHeader(model: CatalogModel) {
+private fun ModelHeader(model: CatalogModel, compact: Boolean) {
+    // Already trimmed and whitespace-collapsed by the catalog mapper, so this
+    // composable does no string work on recomposition (each price editor open
+    // or close recomposes the header).
+    val blurb = model.description
+    // Per model: rotating must not fold another model's blurb back up, and
+    // opening one model must not leave the next one expanded.
+    var expanded by rememberSaveable(model.id) { mutableStateOf(false) }
+    // Whether the clamped layout actually cut something, measured from the
+    // clamped text — so the toggle stays put after expanding instead of
+    // vanishing the moment the full text fits.
+    var canToggle by remember(model.id) { mutableStateOf(false) }
+    val clamped = compact && !expanded
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
         ) {
-            ProviderMark(model.provider)
-            Spacer(Modifier.size(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ProviderMark(model.provider)
+                Spacer(Modifier.size(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        model.displayName,
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    // The API identity stays visible whether or not a blurb is
+                    // published: the display name is a prettified label and the
+                    // specs card lists no identity, so without this line a
+                    // described model had no exact ID anywhere in the sheet.
+                    Text(
+                        model.fullName,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (blurb == null) {
+                        Text(
+                            model.provider,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+            }
+            // The blurb spans the header's full width below the mark row —
+            // starting it under the mark column would indent every line of a
+            // multi-paragraph text by the mark width for no benefit.
+            if (blurb != null) {
+                Spacer(Modifier.height(12.dp))
                 Text(
-                    model.displayName,
-                    style = MaterialTheme.typography.headlineSmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    model.fullName,
+                    blurb,
+                    modifier = Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = if (clamped) COMPACT_BLURB_MAX_LINES else Int.MAX_VALUE,
+                    // Ellipsis only when clamped: on the full-text path the
+                    // text is never cut, so Clip avoids an ellipsis being
+                    // reserved at the end of the blurb.
+                    overflow = if (clamped) TextOverflow.Ellipsis else TextOverflow.Clip,
+                    onTextLayout = { layout ->
+                        if (clamped) canToggle = layout.hasVisualOverflow
+                    },
                 )
-                Text(
-                    model.provider,
-                    style = MaterialTheme.typography.labelMedium,
-                )
+                if (compact && canToggle) {
+                    // A TextButton, not a styled Text: it brings the 48dp target,
+                    // the ripple and the button role the clamp needs for
+                    // accessibility. Its label states the action, not the state.
+                    TextButton(onClick = { expanded = !expanded }) {
+                        Text(
+                            stringResource(
+                                if (expanded) {
+                                    R.string.details_show_less
+                                } else {
+                                    R.string.details_show_more
+                                },
+                            ),
+                        )
+                    }
+                }
             }
         }
     }
@@ -486,3 +574,79 @@ fun DetailRow(label: String, value: String) {
         )
     }
 }
+
+// ---------------------------------------------------------------------------
+// Previews
+//
+// The hosts keep their own previews (sheet vs pane, three window sizes); these
+// previews render the content itself at the three window shapes the header has
+// to survive: phone portrait (full blurb, scrolling), phone landscape (height
+// Compact → clamped blurb), and an unfolded foldable (wide, full blurb).
+// ---------------------------------------------------------------------------
+
+/** The API's own prose: hard-wrapped and long, so the collapse of runs shows. */
+private const val PREVIEW_BLURB =
+    "Amazon Ergo is a new open weights AI model built for agentic coding and " +
+        "enterprise work. It ranks first among U.S. open weights\n models on all " +
+        "seven coding benchmarks Amazon reports, outperforms GPT-5.5 and Opus 4.8 " +
+        "on real world tasks kept out of its\n training, runs twice as fast as " +
+        "comparable models on AWS Trainium3, and can autonomously complete long, " +
+        "many step tasks."
+
+private fun previewDetailsModel(description: String? = PREVIEW_BLURB) = CatalogModel(
+    id = "8hY949IyO0mCbWc3Jagu",
+    name = "amazon/ergo-1.0",
+    input = 100.0,
+    output = 300.0,
+    cache = 3.0,
+    context = 1_048_576.0,
+    max = 131_072.0,
+    modalities = listOf("text"),
+    cutoff = null,
+    released = null,
+    displayName = "Amazon Ergo 1.0",
+    fullName = "amazon/ergo-1.0",
+    provider = "amazon",
+    description = description,
+)
+
+@Composable
+private fun PreviewDetails(model: CatalogModel? = previewDetailsModel(), compact: Boolean = false) {
+    TokenCalculatorTheme {
+        ModelDetailsContent(
+            model = model,
+            fx = makeFx("USD"),
+            priceOverrides = emptyMap(),
+            onSavePrice = { _, _ -> },
+            onDismiss = {},
+            compact = compact,
+        )
+    }
+}
+
+/** Phone portrait sheet: full blurb, mark row on top. */
+@Preview(name = "Model details — phone portrait", widthDp = 411, heightDp = 720, showBackground = true)
+@Preview(
+    name = "Model details — phone portrait dark",
+    widthDp = 411,
+    heightDp = 720,
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun ModelDetailsPortraitPreview() = PreviewDetails()
+
+/** Phone landscape sheet: `compact` clamps the blurb so Pricing stays visible. */
+@Preview(name = "Model details — phone landscape", widthDp = 914, heightDp = 411, showBackground = true)
+@Composable
+private fun ModelDetailsLandscapePreview() = PreviewDetails(compact = true)
+
+/** Unfolded foldable: wide layout (pricing | specs) and the full blurb. */
+@Preview(name = "Model details — unfolded foldable", widthDp = 673, heightDp = 841, showBackground = true)
+@Composable
+private fun ModelDetailsUnfoldedPreview() = PreviewDetails()
+
+/** No published description: the header falls back to the full model ID. */
+@Preview(name = "Model details — no description", widthDp = 411, heightDp = 720, showBackground = true)
+@Composable
+private fun ModelDetailsNoBlurbPreview() = PreviewDetails(model = previewDetailsModel(null))

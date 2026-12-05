@@ -68,6 +68,8 @@ data class ApiModel(
     val cutoff: ApiTimestamp? = null,
     val released: ApiTimestamp? = null,
     val currency: List<ApiCurrencyEntry>? = null,
+    /** Free-form marketing blurb; optional and unvalidated (null when absent). */
+    val description: String? = null,
 )
 
 /**
@@ -105,6 +107,12 @@ data class CatalogModel(
     val fullName: String,
     /** Namespace before the slash (`moonshotai`), or `other` when the API omits it. */
     val provider: String,
+    /**
+     * Provider-supplied prose blurb (may contain newlines). Optional: null when
+     * the row omits it or publishes a blank string. Not used by any price or
+     * coverage math — display only.
+     */
+    val description: String? = null,
 ) : PricedModel {
     override val inputCentsPerMillion: Double? get() = input
     override val outputCentsPerMillion: Double? get() = output
@@ -228,8 +236,36 @@ private fun apiModelFrom(map: Map<*, *>): ApiModel {
         currency = (map["currency"] as? List<*>)
             ?.filterIsInstance<Map<String, Any?>>()
             ?.ifEmpty { null },
+        // Optional and unvalidated: a non-string value degrades to null rather
+        // than rejecting a row whose prices and identity are fine.
+        description = normalizeDescription(map["description"]),
     )
 }
+
+/**
+ * Runs of whitespace inside an API blurb. The catalog hard-wraps its prose at
+ * a column ("…open weights\n models on all seven…"), which would otherwise
+ * break one sentence over several ragged lines and leave a stray leading
+ * space.
+ */
+private val DESCRIPTION_WHITESPACE_RUN = Regex("\\s+")
+
+/**
+ * One place for the description's display rules: a non-string, blank or
+ * whitespace-only value is "not published" (`null`), and an accepted string is
+ * trimmed and has its hard wraps collapsed to single spaces.
+ *
+ * Normalizing here — not in the composable that renders it — means the work
+ * happens once per catalog row instead of once per recomposition, and leaves
+ * exactly one definition of "blank" for the UI and the tests to agree on. The
+ * mapper has already dropped rows whose prices or identity are invalid, so a
+ * bad description never costs the app a model.
+ */
+private fun normalizeDescription(value: Any?): String? =
+    (value as? String)
+        ?.replace(DESCRIPTION_WHITESPACE_RUN, " ")
+        ?.trim()
+        ?.ifEmpty { null }
 
 /**
  * A usable identity: non-blank, and when the API splits it as
@@ -298,6 +334,7 @@ fun toCatalogModel(model: ApiModel): CatalogModel {
         displayName = displayName,
         fullName = model.name,
         provider = provider,
+        description = model.description,
     )
 }
 

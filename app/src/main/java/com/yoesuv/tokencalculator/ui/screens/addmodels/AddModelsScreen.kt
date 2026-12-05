@@ -350,6 +350,7 @@ fun AddModelsScreen(
                     priceOverrides = priceOverrides,
                     onSavePrice = { kind, cents -> actions.onSavePrice(modelId, kind, cents) },
                     onDismiss = viewModel::onDetailsDismissed,
+                    compact = windowInfo.isShortWindow,
                 )
             }
         }
@@ -381,6 +382,13 @@ private data class AddModelsPickerData(
  * [ModelDetailsContent] beside the list. It has no header of its own, because
  * the content already shows the model name and a Close button.
  * The content scrolls itself, so this column must not scroll.
+ *
+ * The pane is always `compact`: the resolver only creates it at a details width
+ * of at least `AppLayoutResolver.MIN_DETAILS_WIDTH_DP` dp — a narrow column
+ * where a full-length blurb would push Pricing several screens down. Compact
+ * only means "start clamped": the header keeps a **Show more** toggle, so the
+ * whole description is still reachable inside the pane. The sheet hosts pass
+ * their window's own height-Compact flag instead.
  */
 @Composable
 private fun AddModelsDetailsPane(
@@ -399,6 +407,7 @@ private fun AddModelsDetailsPane(
             onSavePrice = { kind, cents -> actions.onSavePrice(modelId, kind, cents) },
             onDismiss = onClose,
             modifier = Modifier.weight(1f),
+            compact = true,
         )
     }
 }

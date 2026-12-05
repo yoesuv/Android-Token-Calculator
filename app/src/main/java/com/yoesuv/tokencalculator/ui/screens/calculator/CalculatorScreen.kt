@@ -354,6 +354,10 @@ fun CalculatorScreen(
                     selectionStore.setPriceOverride(modelId, kind, cents)
                 },
                 onDismiss = viewModel::onModelDetailsDismissed,
+                // Landscape phone: the sheet is ~360 dp tall, so the blurb is
+                // clamped there (prices stay on the first screen). Portrait and
+                // tablet sheets keep the full text and scroll.
+                compact = windowInfo.isShortWindow,
             )
         }
     }
