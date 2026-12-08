@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
     base
 }
 
@@ -133,6 +134,8 @@ dependencies {
     implementation(libs.firebase.appcheck)
     implementation(libs.firebase.appcheck.debug)
     implementation(libs.firebase.appcheck.playintegrity)
+    // Crash reporting (version comes from the Firebase BOM platform above).
+    implementation(libs.firebase.crashlytics)
     // Part 04 — Ktor client for the catalog GET (replaces the raw
     // HttpURLConnection leg); versions pinned in libs.versions.toml.
     implementation(libs.ktor.client.core)

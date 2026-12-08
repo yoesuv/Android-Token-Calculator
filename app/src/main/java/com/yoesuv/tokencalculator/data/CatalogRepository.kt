@@ -96,7 +96,19 @@ class CatalogRepository {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "App Check token exchange failed", e)
-            throw CatalogRequestException("App verification failed. Please try again.")
+            throw CatalogRequestException(
+                message = "App verification failed. Please try again.",
+                cause = e,
+                // Reported: an exchange that fails on a device with network is
+                // an App Check / Play Integrity problem on our side (mis-keyed
+                // project, revoked debug token), not something the retry card
+                // can fix. Offline devices are the price of that signal —
+                // without the cause there is no way to tell the two apart
+                // after the fact, and this is the failure that makes the
+                // catalog never load at all.
+                reportable = true,
+                diagnostics = mapOf("failure" to "app_check_token"),
+            )
         }
 
     /**
@@ -135,7 +147,14 @@ class CatalogRepository {
                 // 3xx included: redirects are refused, not followed
                 // (Vite `redirect: 'error'`, Ktor `followRedirects = false`).
                 throw CatalogRequestException(
-                    "The models API rejected the request (HTTP ${response.status.value}).",
+                    message = "The models API rejected the request " +
+                        "(HTTP ${response.status.value}).",
+                    // Reported: the endpoint answered, so this is a deploy,
+                    // App Check, or quota fault — always a bug, never the
+                    // user's connection. The status is the first thing anyone
+                    // triaging it will ask for.
+                    reportable = true,
+                    diagnostics = mapOf("http_status" to response.status.value.toString()),
                 )
             }
             response.bodyAsText()
@@ -225,8 +244,26 @@ class CatalogRepository {
     }
 }
 
-/** A failed catalog request (message is already human-readable). */
-class CatalogRequestException(message: String) : Exception(message)
+/**
+ * A failed catalog request (message is already human-readable).
+ *
+ * @param cause the original failure, when there is one. Chained because the
+ *   message is written for the retry card — the stack trace behind it is what
+ *   makes a non-fatal report actionable.
+ * @param reportable whether the failure is worth a Crashlytics non-fatal. The
+ *   throw site decides, because it is the only place that knows: a rejection or
+ *   a failed App Check exchange is ours to fix, while offline, timeouts, and
+ *   misconfiguration are what the retry card exists for and would otherwise
+ *   flood the dashboard. See `CrashReporter`.
+ * @param diagnostics extra key/value pairs attached to the non-fatal report
+ *   (e.g. the HTTP status); namespaced by `CrashReporter`.
+ */
+class CatalogRequestException(
+    message: String,
+    cause: Throwable? = null,
+    val reportable: Boolean = false,
+    val diagnostics: Map<String, String> = emptyMap(),
+) : Exception(message, cause)
 
 /** Await a Google Play Services `Task` from a coroutine (no extra dependency). */
 private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { continuation ->

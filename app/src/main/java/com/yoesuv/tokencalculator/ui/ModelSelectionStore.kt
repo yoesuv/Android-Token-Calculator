@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.yoesuv.tokencalculator.data.BundledCatalogSource
 import com.yoesuv.tokencalculator.data.CatalogRepository
+import com.yoesuv.tokencalculator.data.CrashReporter
 import com.yoesuv.tokencalculator.data.ExchangeRateStore
 import com.yoesuv.tokencalculator.domain.Catalog
 import com.yoesuv.tokencalculator.domain.CatalogModel
@@ -181,6 +182,10 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Bundled catalog could not be loaded", e)
+            // The snapshot ships with the APK, so a parse rejection here is a
+            // broken build artifact — exactly the class of bug a dashboard
+            // catches and logcat on one device does not.
+            CrashReporter.recordIfActionable(e, SOURCE_BUNDLED)
             return
         }
         if (loaded.models.isEmpty()) {
@@ -222,6 +227,11 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            // Reported before the branch below: a refresh that fails behind a
+            // visible snapshot is silent to the user, which is precisely the
+            // failure nobody would ever file a bug about. The reporter keeps
+            // the noise out by dropping the non-actionable ones (offline).
+            CrashReporter.recordIfActionable(e, SOURCE_LIVE)
             if (catalogPublished) {
                 Log.w(TAG, "Live catalog unavailable; keeping the bundled snapshot", e)
                 _errorMessageState.value = ""
@@ -399,6 +409,10 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
 
     private companion object {
         const val TAG = "ModelSelectionStore"
+
+        /** `CrashReporter` source tags: which catalog source failed. */
+        const val SOURCE_LIVE = "live"
+        const val SOURCE_BUNDLED = "bundled"
 
         /** Vite's `window.setTimeout(…, 4000)` on the limit notice. */
         const val NOTICE_TIMEOUT_MS = 4_000L

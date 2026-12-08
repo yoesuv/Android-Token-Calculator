@@ -32,7 +32,9 @@ internal fun parseCatalogRows(body: String): List<Any?> {
     val root = try {
         Json.parseToJsonElement(body)
     } catch (e: SerializationException) {
-        throw CatalogParseException(SHAPE_MESSAGE)
+        // Chain the parser failure: the shape message is what the retry card
+        // shows, but the report needs the offset/detail that says *why*.
+        throw CatalogParseException(SHAPE_MESSAGE, e)
     }
     return root.toPlainAny() as? List<Any?>
         ?: throw CatalogParseException(SHAPE_MESSAGE)

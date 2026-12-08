@@ -429,5 +429,11 @@ fun buildCatalog(rawRows: List<Any?>): Catalog {
     )
 }
 
-/** A rejected catalog response (message is already human-readable). */
-class CatalogParseException(message: String) : Exception(message)
+/**
+ * A rejected catalog response (message is already human-readable).
+ *
+ * @param cause the underlying failure, when there is one (e.g. the
+ *   `SerializationException` behind an unparsable body) — kept so a non-fatal
+ *   report carries a real stack trace instead of only the summary message.
+ */
+class CatalogParseException(message: String, cause: Throwable? = null) : Exception(message, cause)
