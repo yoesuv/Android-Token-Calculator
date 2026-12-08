@@ -271,8 +271,12 @@ private fun ModelHeader(model: CatalogModel, compact: Boolean) {
     var expanded by rememberSaveable(model.id) { mutableStateOf(false) }
     // Whether the clamped layout actually cut something, measured from the
     // clamped text — so the toggle stays put after expanding instead of
-    // vanishing the moment the full text fits.
-    var canToggle by remember(model.id) { mutableStateOf(false) }
+    // vanishing the moment the full text fits. Saved for the same reason as
+    // [expanded]: restoring `expanded = true` while this reset to false would
+    // make [clamped] false, so `onTextLayout` could never measure it again and
+    // the **Show less** toggle would disappear, leaving the blurb permanently
+    // unclamped in the height-Compact host.
+    var canToggle by rememberSaveable(model.id) { mutableStateOf(false) }
     val clamped = compact && !expanded
     Surface(
         modifier = Modifier.fillMaxWidth(),
