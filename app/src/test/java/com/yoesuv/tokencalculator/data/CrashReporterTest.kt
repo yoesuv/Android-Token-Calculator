@@ -3,6 +3,7 @@ package com.yoesuv.tokencalculator.data
 import com.yoesuv.tokencalculator.domain.CatalogParseException
 import java.io.IOException
 import java.net.UnknownHostException
+import java.util.concurrent.TimeoutException
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,6 +42,22 @@ class CrashReporterTest {
                     cause = IllegalStateException("Play Integrity verdict rejected"),
                     reportable = true,
                     diagnostics = mapOf("failure" to "app_check_token"),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `an App Check exchange that times out is reported`() {
+        // A stalled exchange shows the same retry-card sentence as a rejected
+        // one, so the dashboard is the only place the difference survives.
+        assertTrue(
+            CrashReporter.isActionable(
+                CatalogRequestException(
+                    message = "App verification timed out. Please try again.",
+                    cause = TimeoutException("App Check exchange never settled"),
+                    reportable = true,
+                    diagnostics = mapOf("failure" to "app_check_token_timeout"),
                 ),
             ),
         )

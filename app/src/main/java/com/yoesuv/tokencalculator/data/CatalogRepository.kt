@@ -84,6 +84,10 @@ class CatalogRepository {
      * race is left running on purpose: the SDK dedupes in-flight exchanges,
      * so a later retry awaits the same request rather than stacking another
      * one.
+     *
+     * Every failure — stalled or rejected — is reported to Crashlytics (see
+     * [CatalogRequestException.reportable]); only cancellation passes through
+     * silently, because the caller asked for it.
      */
     private suspend fun getToken(appCheck: FirebaseAppCheck): String =
         try {
@@ -91,7 +95,20 @@ class CatalogRepository {
                 appCheck.getAppCheckToken(false).await()
             }.token
         } catch (e: TimeoutCancellationException) {
-            throw CatalogRequestException("App verification timed out. Please try again.")
+            Log.w(TAG, "App Check token exchange timed out", e)
+            throw CatalogRequestException(
+                message = "App verification timed out. Please try again.",
+                cause = e,
+                // Reported: an exchange that outlives the ceiling is *stuck*,
+                // not merely slow — Play Integrity verdict pending, DNS
+                // filtered, or a connection that never establishes. The retry
+                // card shows the same sentence for all of them, so the
+                // dashboard is the only place the real cause surfaces. Tagged
+                // apart from `app_check_token` so a stall is distinguishable
+                // from a refusal without reading the stack.
+                reportable = true,
+                diagnostics = mapOf("failure" to "app_check_token_timeout"),
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -251,10 +268,10 @@ class CatalogRepository {
  *   message is written for the retry card — the stack trace behind it is what
  *   makes a non-fatal report actionable.
  * @param reportable whether the failure is worth a Crashlytics non-fatal. The
- *   throw site decides, because it is the only place that knows: a rejection or
- *   a failed App Check exchange is ours to fix, while offline, timeouts, and
- *   misconfiguration are what the retry card exists for and would otherwise
- *   flood the dashboard. See `CrashReporter`.
+ *   throw site decides, because it is the only place that knows: a rejection,
+ *   a failed App Check exchange, and a token exchange that times out are ours
+ *   to fix, while offline and misconfiguration are what the retry card exists
+ *   for and would otherwise flood the dashboard. See `CrashReporter`.
  * @param diagnostics extra key/value pairs attached to the non-fatal report
  *   (e.g. the HTTP status); namespaced by `CrashReporter`.
  */
