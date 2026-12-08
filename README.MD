@@ -5,7 +5,7 @@
 Enter your balance once, and instantly see how many tokens it buys across AI models — with per-1M-token pricing, live exchange rates, and a usage mix you control. Built for developers comparing LLM API costs for side projects and production traffic alike.
 
 [![Android](https://img.shields.io/badge/Android-minSdk%2024%20%C2%B7%20targetSdk%2037-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.5-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)  
 [![](https://i.imgur.com/vbFJRFm.png)](https://play.google.com/store/apps/details?id=com.yoesuv.tokencalculator)
 
@@ -44,8 +44,8 @@ Your usage mix mirrors real traffic — agent-heavy workloads with lots of cache
 | --- | --- |
 | UI | Jetpack Compose · Material 3 · Navigation Compose · adaptive layouts (WindowSizeClass + FoldingFeature) |
 | Architecture | MVVM · unidirectional state flow · pure-Kotlin domain layer |
-| Data | Firebase (live catalog, protected by App Check with Play Integrity) · Ktor client · DataStore preferences · kotlinx.serialization |
-| Platform | Kotlin 2.2 · AGP 9.4 · compileSdk 37 · minSdk 24 · core library desugaring |
+| Data | Firebase (live catalog, protected by App Check with Play Integrity; Analytics + Crashlytics) · Ktor client · DataStore preferences · kotlinx.serialization |
+| Platform | Kotlin 2.5 · AGP 9.4 · compileSdk 37 · minSdk 24 · core library desugaring |
 | Quality | 16 unit-test suites covering pricing math, usage-mix editing, catalog validation, adaptive layout, and ViewModels |
 
 ## 📁 Project structure

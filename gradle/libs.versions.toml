@@ -7,7 +7,7 @@ espresso-core = "3.5.1"
 lifecycle-runtime-ktx = "2.8.7"
 lifecycle-viewmodel-compose = "2.8.7"
 activity-compose = "1.8.0"
-kotlin = "2.2.10"
+kotlin = "2.5.0"
 compose-bom = "2026.02.01"
 material-icons-extended = "1.7.8"
 compose-navigation = "2.8.7"
@@ -43,6 +43,7 @@ androidx-datastore-preferences = { module = "androidx.datastore:datastore-prefer
 androidx-window = { module = "androidx.window:window", version.ref = "window" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines-test" }
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebase-bom" }
+firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
 firebase-appcheck = { group = "com.google.firebase", name = "firebase-appcheck" }
 firebase-appcheck-debug = { group = "com.google.firebase", name = "firebase-appcheck-debug" }
 firebase-appcheck-playintegrity = { group = "com.google.firebase", name = "firebase-appcheck-playintegrity" }

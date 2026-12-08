@@ -3,6 +3,7 @@ package com.yoesuv.tokencalculator.data
 import android.content.Context
 import android.util.Log
 import com.google.firebase.FirebaseApp
+import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
@@ -31,6 +32,14 @@ object FirebaseConfig {
     /** App Check instance; `null` when required configuration is absent. */
     @Volatile
     var appCheck: FirebaseAppCheck? = null
+        private set
+
+    /**
+     * Analytics instance; `null` when required configuration is absent, so
+     * callers can skip logging instead of touching a half-initialized SDK.
+     */
+    @Volatile
+    var analytics: FirebaseAnalytics? = null
         private set
 
     /**
@@ -101,6 +110,17 @@ object FirebaseConfig {
             )
         }
         this.appCheck = appCheck
+
+        // Analytics rides on the default app resolved above. The SDK's own
+        // FirebaseInitProvider normally starts it from google-services.json,
+        // but collection is bound explicitly here so the "configured or not"
+        // decision stays in one place (an unconfigured build never enables
+        // it, because this method returns before reaching this line).
+        analytics = runCatching {
+            FirebaseAnalytics.getInstance(context).apply { setAnalyticsCollectionEnabled(true) }
+        }.onFailure {
+            Log.w(TAG, "Analytics is unavailable; continuing without it", it)
+        }.getOrNull()
     }
 }
 

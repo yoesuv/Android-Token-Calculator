@@ -134,6 +134,10 @@ dependencies {
     implementation(libs.firebase.appcheck)
     implementation(libs.firebase.appcheck.debug)
     implementation(libs.firebase.appcheck.playintegrity)
+    // Analytics (version comes from the Firebase BOM platform above). The SDK
+    // self-initializes from google-services.json via FirebaseInitProvider;
+    // FirebaseConfig re-binds collection to the default app at start-up.
+    implementation(libs.firebase.analytics)
     // Crash reporting (version comes from the Firebase BOM platform above).
     implementation(libs.firebase.crashlytics)
     // Part 04 — Ktor client for the catalog GET (replaces the raw
