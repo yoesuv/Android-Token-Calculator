@@ -5,8 +5,6 @@ import android.util.Log
 import com.google.firebase.FirebaseApp
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.appcheck.FirebaseAppCheck
-import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
-import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 
 /**
  * Part 04 — Firebase + App Check setup, port of the Vite `src/lib/firebase.ts`.
@@ -93,22 +91,11 @@ object FirebaseConfig {
         // on exactly the app that was just initialized/resolved.
         val appCheck = FirebaseAppCheck.getInstance(app)
         appCheck.setTokenAutoRefreshEnabled(true)
-        // Debug builds mirror the web dev path: a pinned build-time token (from
-        // app/.env) is used as-is; unset falls back to the SDK's debug-token
-        // flow, which mints + prints a token to logcat on first launch and
-        // persists it — register it in Firebase Console → App Check or the
-        // exchange fails. NEVER enable this in release — Play Integrity is the
-        // release provider, matching the web build's dead-code elimination.
-        val isDebug = BuildConfigRefs.isDebug
-        if (isDebug) {
-            appCheck.installAppCheckProviderFactory(
-                DebugAppCheckProviderFactory.getInstance(),
-            )
-        } else {
-            appCheck.installAppCheckProviderFactory(
-                PlayIntegrityAppCheckProviderFactory.getInstance(),
-            )
-        }
+        // The provider factory is chosen per build variant (see
+        // `AppCheckProviders.kt` in the debug / release source sets): debug
+        // uses the SDK's debug-token flow, release uses Play Integrity. The
+        // debug provider cannot even be compiled into a release build.
+        appCheck.installAppCheckProviderFactory(appCheckProviderFactory())
         this.appCheck = appCheck
 
         // Analytics rides on the default app resolved above. The SDK's own
@@ -132,5 +119,4 @@ private object BuildConfigRefs {
     val apiKey: String = com.yoesuv.tokencalculator.BuildConfig.FIREBASE_API_KEY
     val projectId: String = com.yoesuv.tokencalculator.BuildConfig.FIREBASE_PROJECT_ID
     val appId: String = com.yoesuv.tokencalculator.BuildConfig.FIREBASE_APP_ID
-    val isDebug: Boolean = com.yoesuv.tokencalculator.BuildConfig.DEBUG
 }

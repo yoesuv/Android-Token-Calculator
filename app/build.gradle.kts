@@ -132,7 +132,10 @@ dependencies {
     // request; versions come from the BOM platform.
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.appcheck)
-    implementation(libs.firebase.appcheck.debug)
+    // Debug provider ships only in debug builds: in release the provider
+    // factory is Play Integrity, so the debug artifact would be dead weight
+    // (and a token-minting path that must never exist in production).
+    debugImplementation(libs.firebase.appcheck.debug)
     implementation(libs.firebase.appcheck.playintegrity)
     // Analytics (version comes from the Firebase BOM platform above). The SDK
     // self-initializes from google-services.json via FirebaseInitProvider;
