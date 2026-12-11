@@ -19,15 +19,15 @@ object CrashReporter {
 
     private const val TAG = "CrashReporter"
 
-    /** Name of the catalog source that produced a report (`live`, `bundled`). */
-    private const val KEY_SOURCE = "catalog_source"
-
     /**
      * Crashlytics custom keys are app-global and outlive the event they were set
-     * for, so diagnostics are namespaced to keep them from colliding with (or
-     * being mistaken for) another feature's keys.
+     * for, so every key this object writes is namespaced to keep it from
+     * colliding with (or being mistaken for) another feature's keys.
      */
     private const val DIAGNOSTIC_PREFIX = "catalog_"
+
+    /** Name of the catalog source that produced a report (`live`, `bundled`). */
+    private const val KEY_SOURCE = DIAGNOSTIC_PREFIX + "source"
 
     /**
      * Record [e] as a non-fatal when it is actionable, tagged with the catalog

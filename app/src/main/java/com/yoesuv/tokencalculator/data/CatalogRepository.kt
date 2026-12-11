@@ -8,7 +8,10 @@ import com.yoesuv.tokencalculator.BuildConfig
 import com.yoesuv.tokencalculator.domain.Catalog
 import com.yoesuv.tokencalculator.domain.CatalogContract
 import com.yoesuv.tokencalculator.domain.buildCatalog
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
 import java.net.URI
+import javax.net.ssl.SSLException
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -18,6 +21,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.accept
 import io.ktor.client.request.get
@@ -43,8 +48,11 @@ class CatalogRepository {
      * Both legs are bounded at [CatalogContract.REQUEST_TIMEOUT_MS]: the
      * token exchange races the shared ceiling (below), and the `GET` itself
      * carries finite connect/read timeouts against the same deadline — so a
-     * hung request reaches the error/retry UI instead of pinning the app in
-     * `loading` forever.
+     * hung request settles as a failure instead of pinning the caller in
+     * `loading`. Where that failure *surfaces* depends on the caller's state:
+     * on a cold start it is the retry card, but once the bundled snapshot has
+     * published, the fetch stays silent and the reason only reaches logcat and
+     * Crashlytics (see `ModelSelectionStore.runFetch`).
      *
      * @throws CatalogRequestException (message is already human-readable) on
      * any failure the retry card can show.
@@ -131,8 +139,8 @@ class CatalogRepository {
     /**
      * GET via the Ktor Android engine, carrying the App Check token (Vite's
      * axios call: `redirect: 'error'` → redirects are refused, `timeout:
-     * 30_000` bounds the whole request so a stalled one reaches the
-     * error/retry UI instead of pinning the app in `loading`).
+     * 30_000` bounds the whole request so a stalled one settles as a failure
+     * instead of leaving the caller waiting indefinitely).
      *
      * The Vite `timeout: 30_000` bounds connect, headers, and body together —
      * not each phase — so [HttpTimeout] is configured with one shared ceiling
@@ -182,9 +190,29 @@ class CatalogRepository {
         } catch (e: Exception) {
             // Ktor surfaces connect/request/socket timeouts and unreachable
             // hosts (DNS, no network) as exceptions; the retry card shows one
-            // human-readable message for all of them.
+            // human-readable message for all of them — and this is the one
+            // place that can still tell them apart, so the class name rides
+            // along in the report.
+            //
+            // Reported when the failure cannot be blamed on the user's
+            // connectivity. A host that answers but fails the TLS handshake
+            // (bad chain, expired cert, wrong SNI) and a connection that
+            // stalls past the ceiling are both ours; a device that is simply
+            // offline or cannot resolve the name is what the retry card
+            // exists for. Ktor's own timeout types are checked first because
+            // `ConnectTimeoutException` extends `java.net.ConnectException`
+            // (`HttpRequestTimeoutException` extends `IOException`), so a
+            // stalled request would otherwise be filed with the offline
+            // bucket it is not part of.
             throw CatalogRequestException(
-                "Could not reach the models API. Check your connection and try again.",
+                message = "Could not reach the models API. Check your connection and try again.",
+                // The original is chained: the message is written for the
+                // retry card, and without the cause a report has no stack —
+                // every transport failure would collapse into one
+                // indistinguishable entry.
+                cause = e,
+                reportable = isTransportDefect(e),
+                diagnostics = mapOf("transport" to e.javaClass.simpleName),
             )
         }
 
@@ -233,6 +261,28 @@ class CatalogRepository {
     private companion object {
         const val TAG = "CatalogRepository"
 
+        /**
+         * Whether a failed `GET` points at the client/endpoint rather than at
+         * the device's connectivity — the line [httpGet] draws for failures
+         * the endpoint itself never answered (a status code already decides
+         * for itself, over there).
+         */
+        fun isTransportDefect(e: Throwable): Boolean = when (e) {
+            // Ktor's own ceilings: a request that outlived the timeout armed
+            // on the engine. Kept first so neither falls through to the
+            // `ConnectException` branch below.
+            is HttpRequestTimeoutException, is ConnectTimeoutException -> true
+            // Handshake / trust failures: the host is reachable, so "check
+            // your connection" cannot be the explanation.
+            is SSLException -> true
+            // Timeout surfaced unwrapped (a socket read that never returned)
+            // or a route that exists but never answers.
+            is SocketTimeoutException, is NoRouteToHostException -> true
+            // Offline, DNS failure, connection refused, and everything else
+            // not named above: the retry card's job, not the dashboard's.
+            else -> false
+        }
+
         /** How much of a rejected response body is logged (an error page can be huge). */
         const val ERROR_BODY_LIMIT = 2_000
 
@@ -269,9 +319,10 @@ class CatalogRepository {
  *   makes a non-fatal report actionable.
  * @param reportable whether the failure is worth a Crashlytics non-fatal. The
  *   throw site decides, because it is the only place that knows: a rejection,
- *   a failed App Check exchange, and a token exchange that times out are ours
- *   to fix, while offline and misconfiguration are what the retry card exists
- *   for and would otherwise flood the dashboard. See `CrashReporter`.
+ *   a failed App Check exchange, a token exchange that times out, and a
+ *   transport failure that the device's connectivity cannot explain are ours
+ *   to fix, while plain offline and misconfiguration are what the retry card
+ *   exists for and would otherwise flood the dashboard. See `CrashReporter`.
  * @param diagnostics extra key/value pairs attached to the non-fatal report
  *   (e.g. the HTTP status); namespaced by `CrashReporter`.
  */
@@ -286,7 +337,7 @@ class CatalogRequestException(
 private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { continuation ->
     // The listener is registered through a mutable cell so cancellation can
     // *detach* the continuation from it: `play-services-tasks` (18.4.0, via
-    // firebase-bom 35.0.2) has no `removeOnCompleteListener`, so the Task keeps
+    // firebase-bom 35.2.0) has no `removeOnCompleteListener`, so the Task keeps
     // the listener for its lifetime — but a cancelled coroutine no longer has
     // to be reachable from it. Capturing `continuation` directly (as the naive
     // version does) would pin the coroutine context for the life of the

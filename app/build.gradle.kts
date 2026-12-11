@@ -10,7 +10,8 @@ plugins {
 }
 
 val appApplicationId = "com.yoesuv.tokencalculator"
-val appVersionName = "1.0.1"
+val appVersionName = "1.0.2"
+val appVersionCode = 3
 
 // Build-time config loaded from app/.env; every KEY=VALUE becomes a BuildConfig String field.
 val envProps = Properties().apply {
@@ -67,7 +68,7 @@ android {
         applicationId = appApplicationId
         minSdk = 24
         targetSdk = 37
-        versionCode = 2
+        versionCode = appVersionCode
         versionName = appVersionName
 
         envProps.forEach { (key, value) ->
