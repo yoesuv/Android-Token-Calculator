@@ -114,13 +114,35 @@ private fun headerTopGap(windowInfo: AppWindowInfo): Dp =
  * model name and its full id unreadable. Two columns need
  * `2 * ModelRowMinWidth + RowGutter`, which is why a 914 dp landscape phone's
  * list pane (566 dp) stays at one column while an unfolded tablet's does not.
+ *
+ * The floor is not a "just fits two words" number: a row spends 189 dp on the
+ * accent rail, selection disc, provider mark and the info button before the
+ * name gets anything. Below [DenseRowMaxWidthDp] a card therefore switches to
+ * the dense row (smaller name/id text, tighter leading gaps), which keeps the
+ * two-column grid down to a 600 dp portrait tablet while the name still fits.
  */
-private const val ModelRowMinWidthDp = 260
+private const val ModelRowMinWidthDp = 280
+
+/**
+ * Below this card width a row renders dense (see `ModelRow(dense = ...)`):
+ * 12 sp name, 10 sp id, and 8 dp instead of 12 dp between the leading marks.
+ * A 600 dp portrait tablet gives a 296 dp card, where the 14 sp name of the
+ * regular row needs ~128 dp but only ~139 dp is left — the margin is too thin
+ * for long names like "Claude Sonnet 4.5 Thinking", so the text steps down
+ * instead of ellipsizing.
+ */
+private const val DenseRowMaxWidthDp = 340
+
+/** Column gap of the two-column grid, also used by the column maths above. */
 private val RowGutter = 8.dp
 
 private fun modelListColumns(widthDp: Int): Int =
     ((widthDp + RowGutter.value.toInt()) / (ModelRowMinWidthDp + RowGutter.value.toInt()))
         .coerceIn(1, 2)
+
+/** Card width once the grid's column gaps are taken out of the pane width. */
+private fun modelCardWidthDp(widthDp: Int, columns: Int): Int =
+    (widthDp - RowGutter.value.toInt() * (columns - 1)) / columns
 
 /**
  * The screen intents a layout host can raise. The real screen passes the
@@ -452,6 +474,7 @@ private fun AddModelsList(
     listWidthDp: Int,
     modifier: Modifier = Modifier,
 ) {
+    val columns = modelListColumns(listWidthDp)
     ModelPickerList(
         status = data.status,
         errorMessage = data.errorMessage,
@@ -462,7 +485,10 @@ private fun AddModelsList(
         onRetry = actions.onRetry,
         onOpenDetails = actions.onOpenDetails,
         onQuery = data.state.searchQuery,
-        columns = modelListColumns(listWidthDp),
+        columns = columns,
+        // Dense rows only make sense in the grid: a single-column row is the
+        // full pane width and never needs the smaller text.
+        denseRows = columns > 1 && modelCardWidthDp(listWidthDp, columns) < DenseRowMaxWidthDp,
         modifier = modifier,
     )
 }
@@ -809,6 +835,38 @@ private fun AddModelsStackedPreview() {
             contentPadding = PaddingValues(),
             onDone = {},
             actions = AddModelsActions.None,
+        )
+    }
+}
+
+/** Portrait tablet at the two-column floor: 600 dp → 296 dp cards → dense rows. */
+@Preview(name = "Add models — tablet portrait", widthDp = 600, heightDp = 960, showBackground = true)
+@Preview(
+    name = "Add models — tablet portrait dark",
+    widthDp = 600,
+    heightDp = 960,
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun AddModelsTabletPortraitPreview() {
+    val windowInfo = previewWindowInfo(600, 960)
+    // 600 dp is the narrowest two-pane window; it cannot host a details pane,
+    // so the list takes the full width and the grid decides the columns.
+    check(windowInfo.plan.detailsWidthDp == 0) {
+        "a 600x960 tablet must not carry a details pane, got ${windowInfo.plan.detailsWidthDp}"
+    }
+    TokenCalculatorTheme {
+        AddModelsTwoPane(
+            data = previewPickerData,
+            fx = previewFx,
+            priceOverrides = emptyMap(),
+            windowInfo = windowInfo,
+            contentPadding = PaddingValues(),
+            onDone = {},
+            actions = AddModelsActions.None,
+            inlineDetails = false,
+            onCloseDetails = {},
         )
     }
 }

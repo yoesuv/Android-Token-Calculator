@@ -73,10 +73,13 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.yoesuv.tokencalculator.R
 import com.yoesuv.tokencalculator.domain.CatalogContract
 import com.yoesuv.tokencalculator.domain.CatalogModel
@@ -84,7 +87,9 @@ import com.yoesuv.tokencalculator.ui.SelectionStatus
 import com.yoesuv.tokencalculator.ui.components.CtaButton
 import com.yoesuv.tokencalculator.ui.components.ProviderMark
 import com.yoesuv.tokencalculator.ui.components.providerDisplayName
+import com.yoesuv.tokencalculator.ui.theme.DmMono
 import com.yoesuv.tokencalculator.ui.theme.MonoSmall
+import com.yoesuv.tokencalculator.ui.theme.PlusJakartaSans
 import com.yoesuv.tokencalculator.ui.theme.focusIndicator
 import com.yoesuv.tokencalculator.ui.theme.inputBackground
 import com.yoesuv.tokencalculator.ui.theme.mutedForeground
@@ -122,6 +127,32 @@ private val FieldShape = RoundedCornerShape(14.dp)
 
 /** Horizontal gutter shared by every picker surface. */
 private val Gutter = 20.dp
+
+/**
+ * Horizontal inset of a dense (two-column, narrow card) row. Half the regular
+ * `Gutter - 4.dp`, so two cards side by side read as one grid instead of two
+ * columns floating apart: the visible gap between them was 8 dp + 16 dp + 16 dp
+ * and is now 8 dp + 8 dp + 8 dp.
+ */
+private val DenseRowInset = 8.dp
+
+/** Name role of a dense row: 14 sp titleSmall stepped down to 12 sp. */
+private val DenseNameStyle = TextStyle(
+    fontFamily = PlusJakartaSans,
+    fontWeight = FontWeight.Medium,
+    fontSize = 12.sp,
+    lineHeight = 16.sp,
+    letterSpacing = 0.1.sp,
+)
+
+/** API id role of a dense row: 11 sp MonoSmall stepped down to 10 sp. */
+private val DenseIdStyle = TextStyle(
+    fontFamily = DmMono,
+    fontWeight = FontWeight.Normal,
+    fontSize = 10.sp,
+    lineHeight = 14.sp,
+    letterSpacing = 0.3.sp,
+)
 
 // ---------------------------------------------------------------------------
 // Search
@@ -614,6 +645,7 @@ fun ModelPickerList(
     onQuery: String,
     modifier: Modifier = Modifier,
     columns: Int = 1,
+    denseRows: Boolean = false,
 ) {
     when {
         status == SelectionStatus.Loading -> PickerLoading(modifier)
@@ -663,6 +695,7 @@ fun ModelPickerList(
                                 onToggle = { onToggle(model.id) },
                                 onOpenDetails = { onOpenDetails(model.id) },
                                 modifier = Modifier.animateItem(),
+                                dense = denseRows,
                             )
                         }
                     }
@@ -691,6 +724,7 @@ fun ModelPickerList(
                                 onToggle = { onToggle(model.id) },
                                 onOpenDetails = { onOpenDetails(model.id) },
                                 modifier = Modifier.animateItem(),
+                                dense = denseRows,
                             )
                         }
                     }
@@ -747,6 +781,12 @@ private fun ProviderSectionHeader(
  * A selected row is marked four ways, so the state never depends on colour
  * alone: a crimson accent rail, a filled check disc instead of an empty ring,
  * a tinted card, and a heavier crimson border.
+ *
+ * @param dense two-column grid card narrower than the dense threshold: the
+ *   name and id step down (12 sp / 10 sp) and the leading gaps tighten from
+ *   12 dp to 8 dp, so a full model name still fits a 296 dp card instead of
+ *   ellipsizing to "Claude Sonn…". The disc and info button keep their sizes —
+ *   the info button in particular must keep its 48 dp touch target (Part 09).
  */
 @Composable
 private fun ModelRow(
@@ -755,6 +795,7 @@ private fun ModelRow(
     onToggle: () -> Unit,
     onOpenDetails: () -> Unit,
     modifier: Modifier = Modifier,
+    dense: Boolean = false,
 ) {
     val containerColor = if (selected) {
         MaterialTheme.colorScheme.secondaryContainer
@@ -780,7 +821,7 @@ private fun ModelRow(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = Gutter - 4.dp, vertical = 3.dp)
+            .padding(horizontal = if (dense) DenseRowInset else Gutter - 4.dp, vertical = 3.dp)
             .clip(RowShape)
             .background(containerColor, RowShape)
             .border(
@@ -795,7 +836,12 @@ private fun ModelRow(
             ),
     ) {
         Row(
-            modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            modifier = Modifier.padding(
+                start = if (dense) 8.dp else 10.dp,
+                end = 4.dp,
+                top = if (dense) 8.dp else 10.dp,
+                bottom = if (dense) 8.dp else 10.dp,
+            ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Accent rail: the editorial marker for a selected row.
@@ -812,22 +858,22 @@ private fun ModelRow(
                         },
                     ),
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(if (dense) 8.dp else 12.dp))
             SelectionDisc(selected = selected)
-            Spacer(Modifier.width(12.dp))
-            ProviderMark(provider = model.provider, size = 34.dp)
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(if (dense) 8.dp else 12.dp))
+            ProviderMark(provider = model.provider, size = if (dense) 28.dp else 34.dp)
+            Spacer(Modifier.width(if (dense) 8.dp else 12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = model.displayName,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = if (dense) DenseNameStyle else MaterialTheme.typography.titleSmall,
                     color = nameColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = model.fullName,
-                    style = MonoSmall,
+                    style = if (dense) DenseIdStyle else MonoSmall,
                     color = idColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
