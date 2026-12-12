@@ -70,6 +70,18 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
     private val _statusState = MutableStateFlow(SelectionStatus.Loading)
     val statusState: StateFlow<SelectionStatus> = _statusState.asStateFlow()
 
+    /**
+     * True while a catalog fetch runs behind an already-visible catalog
+     * (bundled snapshot or a previous live load). The calculator pins a thin
+     * indeterminate line under its app bar on this flag (Part 06: that
+     * refresh is otherwise fully silent — status stays Ready so the cards
+     * never blank). False during the cold-start load on purpose: the
+     * CatalogStatus spinner already announces it, and two progress signals
+     * would double-announce one request.
+     */
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
     private val _errorMessageState = MutableStateFlow("")
     val errorMessageState: StateFlow<String> = _errorMessageState.asStateFlow()
 
@@ -198,23 +210,10 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
     }
 
     /**
-     * One catalog load cycle (Vite fetch effect body). On success: swap the
-     * catalog in, prune the selection to the loaded ids, fill the default primary
-     * (see [publishCatalog]), then publish the FX table — models first, rates
-     * second, so no recomposition ever prices the old models against the new
-     * table.
-     *
-     * A live response that validates to zero models is not an improvement over a
-     * snapshot that already has some: it would blank the screen, and the retry
-     * card only renders in [SelectionStatus.Error], so nothing would be left to
-     * recover with. The snapshot is kept instead.
-     *
-     * On failure (Part 06): when the bundled snapshot is already on screen the
-     * failure is **silent** — the snapshot stays, status stays Ready, and the
-     * reason only reaches logcat. Falling to [SelectionStatus.Error] there would
-     * hide a perfectly usable catalog behind a retry card. Error is reserved for
-     * the case it was built for: no catalog at all (bundle unreadable *and* the
-     * fetch failed).
+     * One catalog load cycle (Vite fetch effect body): raise the refresh
+     * signal when the cycle runs behind a visible catalog, run it, and always
+     * lower the signal again. See [runFetchCycle] for what a cycle does and
+     * how its failures surface.
      */
     private suspend fun runFetch() {
         // A background refresh must not blank a catalog that is already
@@ -222,6 +221,40 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
         if (!catalogPublished) {
             _statusState.value = SelectionStatus.Loading
         }
+        // Raised only here and only when a catalog is already published —
+        // the cold-start load keeps the CatalogStatus spinner (see
+        // [refreshing]). Lowered in a `finally` because [runFetchCycle]
+        // early-returns on several branches and rethrows cancellation: an
+        // assignment at its end would leave the line stuck on after either.
+        // Setting a StateFlow after cancellation is safe — it never suspends.
+        _refreshing.value = catalogPublished
+        try {
+            runFetchCycle()
+        } finally {
+            _refreshing.value = false
+        }
+    }
+
+    /**
+     * The load cycle itself (the former fetch-effect body). On success: swap
+     * the catalog in, prune the selection to the loaded ids, fill the default
+     * primary (see [publishCatalog]), then publish the FX table — models
+     * first, rates second, so no recomposition ever prices the old models
+     * against the new table.
+     *
+     * A live response that validates to zero models is not an improvement
+     * over a snapshot that already has some: it would blank the screen, and
+     * the retry card only renders in [SelectionStatus.Error], so nothing
+     * would be left to recover with. The snapshot is kept instead.
+     *
+     * On failure (Part 06): when the bundled snapshot is already on screen
+     * the failure is **silent** — the snapshot stays, status stays Ready, and
+     * the reason only reaches logcat. Falling to [SelectionStatus.Error]
+     * there would hide a perfectly usable catalog behind a retry card. Error
+     * is reserved for the case it was built for: no catalog at all (bundle
+     * unreadable *and* the fetch failed).
+     */
+    private suspend fun runFetchCycle() {
         val loaded = try {
             repository.fetchCatalog()
         } catch (e: CancellationException) {

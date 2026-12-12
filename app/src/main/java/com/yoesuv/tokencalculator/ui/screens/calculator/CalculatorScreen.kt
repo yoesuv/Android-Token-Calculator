@@ -30,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -59,6 +60,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -174,6 +176,7 @@ fun CalculatorScreen(
     val catalogStatus by selectionStore.statusState.collectAsState()
     val catalogError by selectionStore.errorMessageState.collectAsState()
     val catalogRates by selectionStore.ratesState.collectAsState()
+    val catalogRefreshing by selectionStore.refreshing.collectAsState()
 
     // Part 04: catalog FX land in the calculator too (Vite resolves one fx
     // table for the whole screen). Empty tables never wipe a cached rate.
@@ -229,14 +232,24 @@ fun CalculatorScreen(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            AdaptiveCalculatorTopBar(
-                windowInfo = windowInfo,
-                currencyCode = state.currency,
-                onCurrencyChanged = viewModel::onCurrencyChanged,
-                darkTheme = darkTheme,
-                onToggleTheme = onToggleTheme,
-                onOpenAbout = viewModel::onOpenAbout,
-            )
+            // Box, not Column: the refresh line overlays the bar's bottom edge
+            // instead of stacking below it, so the Scaffold's top-bar slot — and
+            // therefore the content below — never shifts by its 4 dp when the
+            // line appears or disappears.
+            Box {
+                AdaptiveCalculatorTopBar(
+                    windowInfo = windowInfo,
+                    currencyCode = state.currency,
+                    onCurrencyChanged = viewModel::onCurrencyChanged,
+                    darkTheme = darkTheme,
+                    onToggleTheme = onToggleTheme,
+                    onOpenAbout = viewModel::onOpenAbout,
+                )
+                CatalogRefreshIndicator(
+                    visible = catalogRefreshing,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
         },
         // Extended FAB only in the single-column layout. Two-pane and tabletop
         // keep Add model inside their controls panel, so nothing floats over a list.
@@ -366,6 +379,43 @@ fun CalculatorScreen(
 // ---------------------------------------------------------------------------
 // Shared pieces
 // ---------------------------------------------------------------------------
+
+/**
+ * Thin indeterminate progress line pinned to the bottom edge of the app bar
+ * (Part 06: a catalog fetch running behind the already-published bundled
+ * snapshot is otherwise fully silent — status stays Ready so the cards never
+ * blank, which also means nothing on screen ever said "prices are syncing").
+ *
+ * Indeterminate on purpose: the refresh is a single GET bounded by
+ * [com.yoesuv.tokencalculator.domain.CatalogContract.REQUEST_TIMEOUT_MS] —
+ * there is no byte-level progress to report. The track and its stop dot are
+ * drawn transparent so only the moving primary segment shows, edge to edge,
+ * with no gap: 4 dp of motion at the bar's edge reads as system-level
+ * activity without occupying any chrome. The app stays fully interactive
+ * while it runs — the line is pure indication, never a gate.
+ */
+@Composable
+internal fun CatalogRefreshIndicator(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (!visible) return
+    // Resolved outside the semantics block: stringResource is a composable
+    // call, the block is not.
+    val description = stringResource(R.string.catalog_refreshing)
+    LinearProgressIndicator(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .semantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = description
+            },
+        color = MaterialTheme.colorScheme.primary,
+        trackColor = Color.Transparent,
+        gapSize = 0.dp,
+    )
+}
 
 /**
  * Hero (Option A): balance is the largest type on screen, usage mix is a

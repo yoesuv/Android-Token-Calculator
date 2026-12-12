@@ -41,6 +41,7 @@
     <string name="no_models_match">No models match "%1$s".</string>
     <string name="catalog_empty">No models available yet.</string>
     <string name="catalog_loading">Loading models…</string>
+    <string name="catalog_refreshing">Updating prices…</string>
     <string name="catalog_error">Could not load models.</string>
     <string name="retry">Retry</string>
 
