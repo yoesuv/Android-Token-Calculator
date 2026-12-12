@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -50,6 +51,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -423,13 +425,22 @@ private fun MixBar(draft: UsageMix, total: Int) {
  * Three distinct legend dots — one per share — so each one stays visually
  * separate (accent / amber / cool), including under red-green colour vision
  * deficiency.
+ *
+ * Wraps instead of squeezing. The preview card shares the row with the
+ * Composition card from [WIDE_LAYOUT_MIN_WIDTH] and is therefore only about
+ * half the dialog wide; a plain `Row` measures its children left to right with
+ * the *remaining* space, so the last item ("Output") was left with a few dp and
+ * its text broke mid-word. FlowRow keeps every item on one line and drops whole
+ * items to the next line when they do not fit — the same treatment the
+ * calculator's own usage legend uses.
  */
 @Composable
 private fun MixLegend(cacheLabel: String, inputLabel: String, outputLabel: String) {
     val mixColors = rememberUsageMixColors()
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         listOf(
             cacheLabel to mixColors.cache,
@@ -446,7 +457,18 @@ private fun MixLegend(cacheLabel: String, inputLabel: String, outputLabel: Strin
                         .clip(CircleShape)
                         .background(color),
                 )
-                Text(label, style = MonoLabel, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    label,
+                    style = MonoLabel,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    // One line per item: FlowRow moves an item that cannot fit
+                    // the row to the next line rather than letting the text
+                    // break internally. In an extremely narrow window even a
+                    // single item cannot fit, and it then ellipsizes instead of
+                    // breaking one glyph per line.
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
