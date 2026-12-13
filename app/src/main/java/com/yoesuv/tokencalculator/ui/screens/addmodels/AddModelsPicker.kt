@@ -73,8 +73,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,9 +85,7 @@ import com.yoesuv.tokencalculator.ui.SelectionStatus
 import com.yoesuv.tokencalculator.ui.components.CtaButton
 import com.yoesuv.tokencalculator.ui.components.ProviderMark
 import com.yoesuv.tokencalculator.ui.components.providerDisplayName
-import com.yoesuv.tokencalculator.ui.theme.DmMono
 import com.yoesuv.tokencalculator.ui.theme.MonoSmall
-import com.yoesuv.tokencalculator.ui.theme.PlusJakartaSans
 import com.yoesuv.tokencalculator.ui.theme.focusIndicator
 import com.yoesuv.tokencalculator.ui.theme.inputBackground
 import com.yoesuv.tokencalculator.ui.theme.mutedForeground
@@ -129,30 +125,20 @@ private val FieldShape = RoundedCornerShape(14.dp)
 private val Gutter = 20.dp
 
 /**
+ * Column gap of the picker's LazyVerticalGrid — the one spacing the column
+ * and card-width maths in AddModelsScreen depends on, so it is shared (not
+ * duplicated there): the dense-row threshold is only the real cell width
+ * while both sides read this constant.
+ */
+internal val PickerGridGutter = 8.dp
+
+/**
  * Horizontal inset of a dense (two-column, narrow card) row. Half the regular
  * `Gutter - 4.dp`, so two cards side by side read as one grid instead of two
  * columns floating apart: the visible gap between them was 8 dp + 16 dp + 16 dp
  * and is now 8 dp + 8 dp + 8 dp.
  */
 private val DenseRowInset = 8.dp
-
-/** Name role of a dense row: 14 sp titleSmall stepped down to 12 sp. */
-private val DenseNameStyle = TextStyle(
-    fontFamily = PlusJakartaSans,
-    fontWeight = FontWeight.Medium,
-    fontSize = 12.sp,
-    lineHeight = 16.sp,
-    letterSpacing = 0.1.sp,
-)
-
-/** API id role of a dense row: 11 sp MonoSmall stepped down to 10 sp. */
-private val DenseIdStyle = TextStyle(
-    fontFamily = DmMono,
-    fontWeight = FontWeight.Normal,
-    fontSize = 10.sp,
-    lineHeight = 14.sp,
-    letterSpacing = 0.3.sp,
-)
 
 // ---------------------------------------------------------------------------
 // Search
@@ -705,7 +691,7 @@ fun ModelPickerList(
                     columns = GridCells.Fixed(columns),
                     modifier = modifier,
                     contentPadding = PaddingValues(bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(PickerGridGutter),
                 ) {
                     groups.forEach { group ->
                         item(
@@ -817,6 +803,18 @@ private fun ModelRow(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
+    // Dense-row type: the theme roles stepped down two sp, derived here (not
+    // hardcoded file-level copies) so a future Typography/MonoSmall change
+    // cannot silently diverge from its dense variant.
+    val denseNameStyle = MaterialTheme.typography.titleSmall.copy(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+    )
+    val denseIdStyle = MonoSmall.copy(
+        fontSize = 10.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.3.sp,
+    )
 
     Box(
         modifier = modifier
@@ -866,14 +864,14 @@ private fun ModelRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = model.displayName,
-                    style = if (dense) DenseNameStyle else MaterialTheme.typography.titleSmall,
+                    style = if (dense) denseNameStyle else MaterialTheme.typography.titleSmall,
                     color = nameColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = model.fullName,
-                    style = if (dense) DenseIdStyle else MonoSmall,
+                    style = if (dense) denseIdStyle else MonoSmall,
                     color = idColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

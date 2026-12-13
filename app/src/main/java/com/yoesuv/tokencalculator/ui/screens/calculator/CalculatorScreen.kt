@@ -388,33 +388,46 @@ fun CalculatorScreen(
  *
  * Indeterminate on purpose: the refresh is a single GET bounded by
  * [com.yoesuv.tokencalculator.domain.CatalogContract.REQUEST_TIMEOUT_MS] —
- * there is no byte-level progress to report. The track and its stop dot are
- * drawn transparent so only the moving primary segment shows, edge to edge,
- * with no gap: 4 dp of motion at the bar's edge reads as system-level
- * activity without occupying any chrome. The app stays fully interactive
- * while it runs — the line is pure indication, never a gate.
+ * there is no byte-level progress to report. The track is drawn transparent
+ * so only the moving primary segment shows, edge to edge, with no gap: 4 dp
+ * of motion at the bar's edge reads as system-level activity without
+ * occupying any chrome. The app stays fully interactive while it runs — the
+ * line is pure indication, never a gate.
+ *
+ * The semantics node is always in the tree (only its `contentDescription`
+ * toggles, and the animated line is drawn conditionally): TalkBack announces
+ * live regions most reliably when an *existing* node's content changes —
+ * a live region that is inserted along with its text is dropped by some
+ * TalkBack versions, which would defeat the announcement entirely.
  */
 @Composable
 internal fun CatalogRefreshIndicator(
     visible: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    if (!visible) return
     // Resolved outside the semantics block: stringResource is a composable
     // call, the block is not.
     val description = stringResource(R.string.catalog_refreshing)
-    LinearProgressIndicator(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .height(4.dp)
             .semantics {
                 liveRegion = LiveRegionMode.Polite
-                contentDescription = description
+                contentDescription = if (visible) description else ""
             },
-        color = MaterialTheme.colorScheme.primary,
-        trackColor = Color.Transparent,
-        gapSize = 0.dp,
-    )
+    ) {
+        if (visible) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = Color.Transparent,
+                gapSize = 0.dp,
+            )
+        }
+    }
 }
 
 /**

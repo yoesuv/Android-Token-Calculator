@@ -8,7 +8,6 @@ import com.yoesuv.tokencalculator.BuildConfig
 import com.yoesuv.tokencalculator.domain.Catalog
 import com.yoesuv.tokencalculator.domain.CatalogContract
 import com.yoesuv.tokencalculator.domain.buildCatalog
-import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.URI
 import javax.net.ssl.SSLException
@@ -275,10 +274,13 @@ class CatalogRepository {
             // Handshake / trust failures: the host is reachable, so "check
             // your connection" cannot be the explanation.
             is SSLException -> true
-            // Timeout surfaced unwrapped (a socket read that never returned)
-            // or a route that exists but never answers.
-            is SocketTimeoutException, is NoRouteToHostException -> true
-            // Offline, DNS failure, connection refused, and everything else
+            // Timeout surfaced unwrapped (a socket read that never returned).
+            is SocketTimeoutException -> true
+            // Offline, DNS failure, connection refused, no route to the host
+            // (ICMP host/net unreachable — a VPN or firewall rejecting the
+            // route, so a connectivity failure like DNS/refused above, not a
+            // client defect: reporting it would flood the dashboard with
+            // every device on a restrictive network), and everything else
             // not named above: the retry card's job, not the dashboard's.
             else -> false
         }

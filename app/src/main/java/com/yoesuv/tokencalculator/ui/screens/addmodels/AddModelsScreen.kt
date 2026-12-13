@@ -112,7 +112,7 @@ private fun headerTopGap(windowInfo: AppWindowInfo): Dp =
  *
  * The rows are cards, not list cells: squeezing three into a pane makes the
  * model name and its full id unreadable. Two columns need
- * `2 * ModelRowMinWidth + RowGutter`, which is why a 914 dp landscape phone's
+ * `2 * ModelRowMinWidth + PickerGridGutter`, which is why a 914 dp landscape phone's
  * list pane (566 dp) stays at one column while an unfolded tablet's does not.
  *
  * The floor is not a "just fits two words" number: a row spends 189 dp on the
@@ -133,16 +133,13 @@ private const val ModelRowMinWidthDp = 280
  */
 private const val DenseRowMaxWidthDp = 340
 
-/** Column gap of the two-column grid, also used by the column maths above. */
-private val RowGutter = 8.dp
-
 private fun modelListColumns(widthDp: Int): Int =
-    ((widthDp + RowGutter.value.toInt()) / (ModelRowMinWidthDp + RowGutter.value.toInt()))
+    ((widthDp + PickerGridGutter.value.toInt()) / (ModelRowMinWidthDp + PickerGridGutter.value.toInt()))
         .coerceIn(1, 2)
 
 /** Card width once the grid's column gaps are taken out of the pane width. */
 private fun modelCardWidthDp(widthDp: Int, columns: Int): Int =
-    (widthDp - RowGutter.value.toInt() * (columns - 1)) / columns
+    (widthDp - PickerGridGutter.value.toInt() * (columns - 1)) / columns
 
 /**
  * The screen intents a layout host can raise. The real screen passes the
