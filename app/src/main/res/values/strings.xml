@@ -100,7 +100,7 @@
     <string name="about_link_x">X (Twitter)</string>
     <string name="about_link_coffee">Buy me a coffee</string>
     <string name="about_link_web">Web version</string>
-    <string name="about_link_github_url" translatable="false">https://github.com/yoesuv/Vite-Token-Calculator</string>
+    <string name="about_link_github_url" translatable="false">https://github.com/yoesuv/Android-Token-Calculator</string>
     <string name="about_link_x_url" translatable="false">https://x.com/yoesuv</string>
     <string name="about_link_coffee_url" translatable="false">https://buymeacoffee.com/yoesuv</string>
     <string name="about_link_web_url" translatable="false">https://token-calculator-43db8.web.app/</string>
