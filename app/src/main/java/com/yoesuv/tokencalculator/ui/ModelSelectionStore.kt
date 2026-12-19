@@ -431,6 +431,16 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
 
     /** Retry: re-set the status and re-run the fetch (Vite `retry`). */
     fun retry() {
+        refresh()
+    }
+
+    /**
+     * Re-run the fetch cycle. Used by retry and by the app-wide resume
+     * observer: a catalog already on screen stays visible and the refresh is
+     * silent (the thin indicator under the app bar signals it), while a cold
+     * load with nothing published still shows the Loading state.
+     */
+    fun refresh() {
         // Initial state is already Loading; retries re-set it here (event
         // handler, not effect — Vite's comment). A catalog already on screen
         // stays visible: the retry is a refresh, not a first load.

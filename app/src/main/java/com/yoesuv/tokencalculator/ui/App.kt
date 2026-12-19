@@ -2,8 +2,12 @@ package com.yoesuv.tokencalculator.ui
 
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yoesuv.tokencalculator.adaptive.AppWindowInfo
 import com.yoesuv.tokencalculator.adaptive.AppWindowInfoProvider
@@ -29,6 +33,31 @@ fun App(
     // selection. viewModel() keeps it across config changes, like any
     // activity-scoped ViewModel.
     val selectionStore: ModelSelectionStore = viewModel()
+
+    // Re-fetch the catalog and FX table whenever the app returns from the
+    // background. App-wide on purpose: the store is shared by every screen, so
+    // a resume on Add Models must refresh too. The initial cold-start fetch is
+    // already kicked off by the store's `init`; skip the first ON_RESUME only
+    // when this observer is attached before the activity reaches RESUMED. With
+    // the splash delay the activity is usually already RESUMED here, so the
+    // first event this observer sees is a genuine background return and must
+    // refresh.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, selectionStore) {
+        val lifecycle = lifecycleOwner.lifecycle
+        var skipNextResume = !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (skipNextResume) {
+                    skipNextResume = false
+                } else {
+                    selectionStore.refresh()
+                }
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
 
     // Theme is provided by the caller (MainActivity) so splash and app share
     // one TokenCalculatorTheme; this composable only persists user toggles.
