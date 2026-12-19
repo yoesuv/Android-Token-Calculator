@@ -36,16 +36,22 @@ fun App(
 
     // Re-fetch the catalog and FX table whenever the app returns from the
     // background. App-wide on purpose: the store is shared by every screen, so
-    // a resume on Add Models must refresh too. The initial cold-start fetch is
-    // already kicked off by the store's `init`; skip the first ON_RESUME only
-    // when this observer is attached before the activity reaches RESUMED. With
-    // the splash delay the activity is usually already RESUMED here, so the
-    // first event this observer sees is a genuine background return and must
-    // refresh.
+    // a resume on Add Models must refresh too.
+    //
+    // `addObserver` synchronously replays events up to the lifecycle's
+    // current state, so this observer ALWAYS receives an ON_RESUME at attach
+    // time — replayed when attached while already RESUMED (the usual path:
+    // the 2 s splash delays this composition until after the activity has
+    // resumed, and every rotation recreates it), or the real cold-start
+    // resume when attached earlier. That first one must never refresh: the
+    // store's `init` has just kicked off the cold-start fetch, so the first
+    // ON_RESUME is skipped unconditionally and only subsequent ones — each
+    // a genuine foreground return (or a transient pause like a permission
+    // dialog, which the "refresh on every resume" behaviour covers by
+    // design) — re-run the fetch.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, selectionStore) {
-        val lifecycle = lifecycleOwner.lifecycle
-        var skipNextResume = !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        var skipNextResume = true
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 if (skipNextResume) {
@@ -55,8 +61,8 @@ fun App(
                 }
             }
         }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // Theme is provided by the caller (MainActivity) so splash and app share

@@ -228,9 +228,11 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
         // assignment at its end would leave the line stuck on after either.
         // Setting a StateFlow after cancellation is safe — it never suspends.
         _refreshing.value = catalogPublished
+        fetchInFlight = true
         try {
             runFetchCycle()
         } finally {
+            fetchInFlight = false
             _refreshing.value = false
         }
     }
@@ -430,9 +432,17 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
     }
 
     /** Retry: re-set the status and re-run the fetch (Vite `retry`). */
-    fun retry() {
-        refresh()
-    }
+    fun retry() = refresh()
+
+    /**
+     * True while a fetch cycle is running. Read by [refresh] to skip a
+     * reload request that a running cycle already covers: the reload
+     * collector serialises cycles (plain `collect`), so bumping the key now
+     * would only queue a second, back-to-back fetch of the same endpoint
+     * right after the current one settles. Main-thread confined like every
+     * other field here — [runFetch] suspends but never hops dispatchers.
+     */
+    private var fetchInFlight = false
 
     /**
      * Re-run the fetch cycle. Used by retry and by the app-wide resume
@@ -441,6 +451,7 @@ class ModelSelectionStore(application: Application) : AndroidViewModel(applicati
      * load with nothing published still shows the Loading state.
      */
     fun refresh() {
+        if (fetchInFlight) return
         // Initial state is already Loading; retries re-set it here (event
         // handler, not effect — Vite's comment). A catalog already on screen
         // stays visible: the retry is a refresh, not a first load.
