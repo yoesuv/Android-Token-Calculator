@@ -39,12 +39,15 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -80,6 +83,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yoesuv.tokencalculator.R
 import com.yoesuv.tokencalculator.domain.CatalogContract
+import com.yoesuv.tokencalculator.domain.CatalogDateFormat
 import com.yoesuv.tokencalculator.domain.CatalogModel
 import com.yoesuv.tokencalculator.ui.SelectionStatus
 import com.yoesuv.tokencalculator.ui.components.CtaButton
@@ -229,6 +233,63 @@ fun ModelSearchField(
             }
         },
     )
+}
+
+/** Menu labels for [ModelSort]. */
+private val ModelSort.labelRes: Int
+    get() = when (this) {
+        ModelSort.NEWEST -> R.string.sort_newest
+        ModelSort.OLDEST -> R.string.sort_oldest
+        ModelSort.NAME -> R.string.sort_name
+    }
+
+/**
+ * The sort menu: a plain icon button beside the search field that opens a
+ * dropdown with the three orderings. The active mode carries a check mark,
+ * mirroring the picker's "never colour alone" rule; the button itself is
+ * labelled for TalkBack ("Sort models") so the control is discoverable.
+ */
+@Composable
+fun ModelSortMenu(
+    sort: ModelSort,
+    onSortChanged: (ModelSort) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.Sort,
+                contentDescription = stringResource(R.string.sort_models),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            ModelSort.entries.forEach { mode ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(mode.labelRes)) },
+                    leadingIcon = {
+                        if (mode == sort) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onSortChanged(mode)
+                    },
+                )
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -632,6 +693,7 @@ fun ModelPickerList(
     modifier: Modifier = Modifier,
     columns: Int = 1,
     denseRows: Boolean = false,
+    sort: ModelSort = ModelSort.NAME,
 ) {
     when {
         status == SelectionStatus.Loading -> PickerLoading(modifier)
@@ -661,7 +723,13 @@ fun ModelPickerList(
             modifier = modifier,
         )
         else -> {
-            val groups = remember(filtered) { groupByProvider(filtered) }
+            // NAME keeps the provider-grouped layout; the date modes flatten
+            // the list — the screen has already ordered `filtered`, so the
+            // rows below render straight through with no section headers,
+            // each row carrying its provider and release date (flat = true).
+            val groups = remember(filtered, sort) {
+                if (sort == ModelSort.NAME) groupByProvider(filtered) else emptyList()
+            }
             if (columns <= 1) {
                 LazyColumn(
                     modifier = modifier,
@@ -682,6 +750,19 @@ fun ModelPickerList(
                                 onOpenDetails = { onOpenDetails(model.id) },
                                 modifier = Modifier.animateItem(),
                                 dense = denseRows,
+                            )
+                        }
+                    }
+                    if (sort != ModelSort.NAME) {
+                        items(filtered, key = { it.id }) { model ->
+                            ModelRow(
+                                model = model,
+                                selected = model.id in selectedIds,
+                                onToggle = { onToggle(model.id) },
+                                onOpenDetails = { onOpenDetails(model.id) },
+                                modifier = Modifier.animateItem(),
+                                dense = denseRows,
+                                flat = true,
                             )
                         }
                     }
@@ -711,6 +792,19 @@ fun ModelPickerList(
                                 onOpenDetails = { onOpenDetails(model.id) },
                                 modifier = Modifier.animateItem(),
                                 dense = denseRows,
+                            )
+                        }
+                    }
+                    if (sort != ModelSort.NAME) {
+                        items(filtered, key = { it.id }) { model ->
+                            ModelRow(
+                                model = model,
+                                selected = model.id in selectedIds,
+                                onToggle = { onToggle(model.id) },
+                                onOpenDetails = { onOpenDetails(model.id) },
+                                modifier = Modifier.animateItem(),
+                                dense = denseRows,
+                                flat = true,
                             )
                         }
                     }
@@ -773,6 +867,9 @@ private fun ProviderSectionHeader(
  *   12 dp to 8 dp, so a full model name still fits a 296 dp card instead of
  *   ellipsizing to "Claude Sonn…". The disc and info button keep their sizes —
  *   the info button in particular must keep its 48 dp touch target (Part 09).
+ * @param flat date-sorted (flat) list mode: no provider section headers carry
+ *   the provider, so a third line states it plus the release date the sort is
+ *   keyed on. Undated rows show the provider alone — never an implied date.
  */
 @Composable
 private fun ModelRow(
@@ -782,6 +879,7 @@ private fun ModelRow(
     onOpenDetails: () -> Unit,
     modifier: Modifier = Modifier,
     dense: Boolean = false,
+    flat: Boolean = false,
 ) {
     val containerColor = if (selected) {
         MaterialTheme.colorScheme.secondaryContainer
@@ -876,6 +974,20 @@ private fun ModelRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (flat) {
+                    val date = CatalogDateFormat.format(model.released)
+                    Text(
+                        text = if (date != null) {
+                            "${providerDisplayName(model.provider)} · $date"
+                        } else {
+                            providerDisplayName(model.provider)
+                        },
+                        style = if (dense) denseIdStyle else MonoSmall,
+                        color = idColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             IconButton(onClick = onOpenDetails) {
                 Icon(

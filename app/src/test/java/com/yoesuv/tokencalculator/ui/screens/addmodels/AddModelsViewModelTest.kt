@@ -15,6 +15,21 @@ class AddModelsViewModelTest {
     }
 
     @Test
+    fun `initial sort keeps the default provider-grouped order`() {
+        val vm = AddModelsViewModel()
+        assertEquals(ModelSort.NAME, vm.uiState.value.sort)
+    }
+
+    @Test
+    fun `sort changes are kept in state`() {
+        val vm = AddModelsViewModel()
+        vm.onSortChanged(ModelSort.OLDEST)
+        assertEquals(ModelSort.OLDEST, vm.uiState.value.sort)
+        vm.onSortChanged(ModelSort.NAME)
+        assertEquals(ModelSort.NAME, vm.uiState.value.sort)
+    }
+
+    @Test
     fun `search query is kept in state`() {
         val vm = AddModelsViewModel()
         vm.onSearchQueryChanged("GPT")

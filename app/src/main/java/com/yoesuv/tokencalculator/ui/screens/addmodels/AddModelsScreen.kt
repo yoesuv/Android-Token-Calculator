@@ -148,6 +148,7 @@ private fun modelCardWidthDp(widthDp: Int, columns: Int): Int =
  */
 private class AddModelsActions(
     val onQueryChanged: (String) -> Unit,
+    val onSortChanged: (ModelSort) -> Unit,
     val onToggle: (String) -> Unit,
     val onOpenDetails: (String) -> Unit,
     val onRetry: () -> Unit,
@@ -157,11 +158,12 @@ private class AddModelsActions(
 ) {
     companion object {
         /** Preview seam: no store, no catalog, every action inert. */
-        val None = AddModelsActions({}, {}, {}, {}, { _, _ -> }, { null }, { _, _, _ -> })
+        val None = AddModelsActions({}, {}, {}, {}, {}, { _, _ -> }, { null }, { _, _, _ -> })
 
         /** Preview seam that can still resolve a model for the details pane. */
         fun withCatalog(catalog: List<CatalogModel>) = AddModelsActions(
             onQueryChanged = {},
+            onSortChanged = {},
             onToggle = {},
             onOpenDetails = {},
             onRetry = {},
@@ -183,6 +185,7 @@ private fun addModelsActions(
     store: ModelSelectionStore,
 ) = AddModelsActions(
     onQueryChanged = viewModel::onSearchQueryChanged,
+    onSortChanged = viewModel::onSortChanged,
     onToggle = viewModel::onToggleSelect,
     onOpenDetails = viewModel::onOpenDetails,
     onRetry = store::retry,
@@ -243,9 +246,11 @@ fun AddModelsScreen(
 
     // Search filters display name, full name, and provider, case-insensitively
     // (Vite: `${displayName} ${fullName} ${provider}`.toLowerCase().includes).
-    val filtered = remember(catalog, state.searchQuery) {
+    // The sort mode then orders the filtered result: NAME keeps the catalog
+    // order the provider sections need; the date modes flatten the list.
+    val filtered = remember(catalog, state.searchQuery, state.sort) {
         val query = state.searchQuery.trim().lowercase()
-        if (query.isBlank()) {
+        val matched = if (query.isBlank()) {
             catalog
         } else {
             catalog.filter { model ->
@@ -254,6 +259,7 @@ fun AddModelsScreen(
                     model.provider.lowercase().contains(query)
             }
         }
+        applyModelSort(matched, state.sort)
     }
     val selectedIds = selection.ids.toSet()
     val selectedModels = selectionStore.selectedModels(selection)
@@ -281,6 +287,7 @@ fun AddModelsScreen(
         status = status,
         errorMessage = errorMessage,
         anyFree = anyFree,
+        sort = state.sort,
     )
 
     // Inline details column needs a pane wide enough to hold a form beside a
@@ -389,6 +396,8 @@ private data class AddModelsPickerData(
     val status: SelectionStatus,
     val errorMessage: String,
     val anyFree: Boolean,
+    /** Default mirrors the UI state (NAME) so previews show the real first frame. */
+    val sort: ModelSort = ModelSort.NAME,
 ) {
     /** Search-visible ids first, then the whole catalog — the ghost slot's order. */
     val visibleIds: List<String> get() = filtered.map { it.id }
@@ -447,10 +456,18 @@ private fun AddModelsHeader(
     compact: Boolean = false,
 ) {
     Column(modifier = modifier) {
-        ModelSearchField(
-            query = data.state.searchQuery,
-            onQueryChange = actions.onQueryChanged,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ModelSearchField(
+                query = data.state.searchQuery,
+                onQueryChange = actions.onQueryChanged,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            ModelSortMenu(
+                sort = data.sort,
+                onSortChanged = actions.onSortChanged,
+            )
+        }
         Spacer(Modifier.height(if (compact) HeaderGapShort else HeaderGap))
         SelectedModelsStrip(
             selectedModels = data.selectedModels,
@@ -483,6 +500,7 @@ private fun AddModelsList(
         onOpenDetails = actions.onOpenDetails,
         onQuery = data.state.searchQuery,
         columns = columns,
+        sort = data.sort,
         // Dense rows only make sense in the grid: a single-column row is the
         // full pane width and never needs the smaller text.
         denseRows = columns > 1 && modelCardWidthDp(listWidthDp, columns) < DenseRowMaxWidthDp,

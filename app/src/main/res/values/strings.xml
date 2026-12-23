@@ -63,6 +63,10 @@
 
     <!-- Add models screen -->
     <string name="search_models">Search models</string>
+    <string name="sort_models">Sort models</string>
+    <string name="sort_newest">Newest</string>
+    <string name="sort_oldest">Oldest</string>
+    <string name="sort_name">Name</string>
     <string name="done_count">Done · %1$d of %2$d selected</string>
     <!-- Part 04: exact blocked-pick copy (Vite ModelPickerSection LIMIT_NOTICE). -->
     <string name="model_limit_reached">%1$d models selected. Remove one to compare another.</string>
