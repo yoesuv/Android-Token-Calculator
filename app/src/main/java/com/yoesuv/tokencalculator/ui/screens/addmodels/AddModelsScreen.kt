@@ -468,7 +468,9 @@ private fun AddModelsHeader(
                 onSortChanged = actions.onSortChanged,
             )
         }
-        Spacer(Modifier.height(if (compact) HeaderGapShort else HeaderGap))
+        // Extra breathing room under the search/sort row so the SELECTED
+        // strip does not crowd the new sort button.
+        Spacer(Modifier.height((if (compact) HeaderGapShort else HeaderGap) + 4.dp))
         SelectedModelsStrip(
             selectedModels = data.selectedModels,
             maxSelected = CatalogContract.MAX_SELECTED,

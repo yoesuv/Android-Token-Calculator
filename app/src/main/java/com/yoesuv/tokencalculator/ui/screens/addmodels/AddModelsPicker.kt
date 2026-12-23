@@ -30,7 +30,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -55,6 +57,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -124,6 +127,9 @@ private val ChipShape = RoundedCornerShape(12.dp)
 
 /** Search field radius. */
 private val FieldShape = RoundedCornerShape(14.dp)
+
+/** Sort button matches the search field's 52 dp min height. */
+private val SortButtonSize = 52.dp
 
 /** Horizontal gutter shared by every picker surface. */
 private val Gutter = 20.dp
@@ -257,7 +263,18 @@ fun ModelSortMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
-        IconButton(onClick = { expanded = true }) {
+        // Styled as a 52 dp square mirroring the search field's height and
+        // surface, so the two controls read as one row and the sort button
+        // keeps the field's vertical bounds instead of floating short above
+        // the SELECTED strip.
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier
+                .size(SortButtonSize)
+                .clip(FieldShape)
+                .background(MaterialTheme.colorScheme.inputBackground, FieldShape)
+                .border(1.dp, MaterialTheme.colorScheme.outline, FieldShape),
+        ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.Sort,
                 contentDescription = stringResource(R.string.sort_models),
@@ -695,6 +712,20 @@ fun ModelPickerList(
     denseRows: Boolean = false,
     sort: ModelSort = ModelSort.NAME,
 ) {
+    // Filter/sort changes reorder or shrink the list. With keyed rows Compose
+    // tries to keep the anchor key visible, which lands mid-list (or jumps
+    // when the key vanishes). Reset both list states to the top so a new
+    // result set always starts at its first row.
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(onQuery, sort) {
+        listState.scrollToItem(0)
+        gridState.scrollToItem(0)
+    }
+    // Flat (date-sorted) mode has no provider header at the top — the first
+    // row would sit ~3 dp under the SELECTED strip. Give the list the same
+    // 12 dp lead-in the header rows carry in NAME mode.
+    val listTopPadding = if (sort == ModelSort.NAME) 0.dp else 12.dp
     when {
         status == SelectionStatus.Loading -> PickerLoading(modifier)
         status == SelectionStatus.Error -> PickerMessage(
@@ -733,7 +764,8 @@ fun ModelPickerList(
             if (columns <= 1) {
                 LazyColumn(
                     modifier = modifier,
-                    contentPadding = PaddingValues(bottom = 12.dp),
+                    state = listState,
+                    contentPadding = PaddingValues(top = listTopPadding, bottom = 12.dp),
                 ) {
                     groups.forEach { group ->
                         stickyHeader(key = "header-${group.provider}") {
@@ -771,7 +803,8 @@ fun ModelPickerList(
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
                     modifier = modifier,
-                    contentPadding = PaddingValues(bottom = 12.dp),
+                    state = gridState,
+                    contentPadding = PaddingValues(top = listTopPadding, bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(PickerGridGutter),
                 ) {
                     groups.forEach { group ->
