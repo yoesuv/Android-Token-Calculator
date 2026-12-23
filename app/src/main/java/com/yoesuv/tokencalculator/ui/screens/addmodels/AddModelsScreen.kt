@@ -52,6 +52,7 @@ import com.yoesuv.tokencalculator.adaptive.FoldFeature
 import com.yoesuv.tokencalculator.adaptive.PixelBounds
 import com.yoesuv.tokencalculator.adaptive.WindowSizeClass
 import com.yoesuv.tokencalculator.data.CurrencyPreferenceStore
+import com.yoesuv.tokencalculator.domain.ApiTimestamp
 import com.yoesuv.tokencalculator.domain.CatalogContract
 import com.yoesuv.tokencalculator.domain.CatalogModel
 import com.yoesuv.tokencalculator.domain.Fx
@@ -985,6 +986,131 @@ private fun AddModelsStackedLoadingPreview() {
                 selection = SelectionState(),
             ),
             windowInfo = previewWindowInfo(411, 842),
+            contentPadding = PaddingValues(),
+            onDone = {},
+            actions = AddModelsActions.None,
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Newest-sort previews: flat rows (no provider headers, 12 dp lead-in) at
+// tablet and foldable sizes, portrait and landscape.
+// ---------------------------------------------------------------------------
+
+/** Dated fixture for the flat sort previews; Kimi stays undated → bottom. */
+private val previewNewestData: AddModelsPickerData = run {
+    val catalog = listOf(
+        previewCatalogModel("claude-sonnet-4-5", "Claude Sonnet 4.5", "anthropic", 300.0, 1_500.0, 30.0)
+            .copy(released = ApiTimestamp(1_760_000_000.0, 0.0)),
+        previewCatalogModel("gpt-5", "GPT-5", "openai", 125.0, 1_000.0, 12.5)
+            .copy(released = ApiTimestamp(1_755_000_000.0, 0.0)),
+        previewCatalogModel("gemini-2-5-pro", "Gemini 2.5 Pro", "google", 125.0, 1_000.0, 31.0)
+            .copy(released = ApiTimestamp(1_750_000_000.0, 0.0)),
+        previewCatalogModel("kimi-k3", "Kimi K3", "moonshotai", 60.0, 240.0, null),
+    )
+    previewPickerData.copy(
+        state = AddModelsUiState(sort = ModelSort.NEWEST),
+        sort = ModelSort.NEWEST,
+        catalog = catalog,
+        filtered = applyModelSort(catalog, ModelSort.NEWEST),
+        selectedModels = catalog.take(1),
+    )
+}
+
+/** Tablet portrait (600 dp, two-column grid), Newest sort. */
+@Preview(name = "Add models — tablet portrait newest", widthDp = 600, heightDp = 960, showBackground = true)
+@Composable
+private fun AddModelsTabletPortraitNewestPreview() {
+    TokenCalculatorTheme {
+        AddModelsTwoPane(
+            data = previewNewestData,
+            fx = previewFx,
+            priceOverrides = emptyMap(),
+            windowInfo = previewWindowInfo(600, 960),
+            contentPadding = PaddingValues(),
+            onDone = {},
+            actions = AddModelsActions.None,
+            inlineDetails = false,
+            onCloseDetails = {},
+        )
+    }
+}
+
+/** Tablet / expanded landscape, Newest sort beside the inline details pane. */
+@Preview(name = "Add models — tablet landscape newest", widthDp = 1280, heightDp = 800, showBackground = true)
+@Composable
+private fun AddModelsTabletLandscapeNewestPreview() {
+    TokenCalculatorTheme {
+        AddModelsTwoPane(
+            data = previewNewestData.copy(
+                state = previewNewestData.state.copy(detailsModelId = "claude-sonnet-4-5"),
+            ),
+            fx = previewFx,
+            priceOverrides = emptyMap(),
+            windowInfo = previewWindowInfo(1280, 800),
+            contentPadding = PaddingValues(),
+            onDone = {},
+            actions = AddModelsActions.withCatalog(previewNewestData.catalog),
+            inlineDetails = true,
+            onCloseDetails = {},
+        )
+    }
+}
+
+/** Foldable unfolded portrait (673×841), Newest sort. */
+@Preview(name = "Add models — foldable portrait newest", widthDp = 673, heightDp = 841, showBackground = true)
+@Composable
+private fun AddModelsFoldablePortraitNewestPreview() {
+    TokenCalculatorTheme {
+        AddModelsTwoPane(
+            data = previewNewestData,
+            fx = previewFx,
+            priceOverrides = emptyMap(),
+            windowInfo = previewWindowInfo(673, 841),
+            contentPadding = PaddingValues(),
+            onDone = {},
+            actions = AddModelsActions.None,
+            inlineDetails = false,
+            onCloseDetails = {},
+        )
+    }
+}
+
+/** Foldable unfolded landscape (841×673), Newest sort. */
+@Preview(name = "Add models — foldable landscape newest", widthDp = 841, heightDp = 673, showBackground = true)
+@Composable
+private fun AddModelsFoldableLandscapeNewestPreview() {
+    TokenCalculatorTheme {
+        AddModelsTwoPane(
+            data = previewNewestData,
+            fx = previewFx,
+            priceOverrides = emptyMap(),
+            windowInfo = previewWindowInfo(841, 673),
+            contentPadding = PaddingValues(),
+            onDone = {},
+            actions = AddModelsActions.None,
+            inlineDetails = false,
+            onCloseDetails = {},
+        )
+    }
+}
+
+/** Half-opened foldable, Newest sort: flat rows in the short top pane. */
+@Preview(name = "Add models — tabletop newest", widthDp = 700, heightDp = 900, showBackground = true)
+@Composable
+private fun AddModelsTabletopNewestPreview() {
+    val hinge = FoldFeature(
+        bounds = PixelBounds(0, 430, 700, 460),
+        isSeparating = true,
+        orientation = FoldFeature.Orientation.HORIZONTAL,
+        state = FoldFeature.State.HALF_OPENED,
+        occlusionType = FoldFeature.OcclusionType.FULL,
+    )
+    TokenCalculatorTheme {
+        AddModelsTabletop(
+            data = previewNewestData,
+            windowInfo = previewWindowInfo(700, 900, fold = hinge),
             contentPadding = PaddingValues(),
             onDone = {},
             actions = AddModelsActions.None,
