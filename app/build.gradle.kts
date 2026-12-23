@@ -10,8 +10,8 @@ plugins {
 }
 
 val appApplicationId = "com.yoesuv.tokencalculator"
-val appVersionName = "1.0.2"
-val appVersionCode = 3
+val appVersionName = "1.0.3"
+val appVersionCode = 4
 
 // Build-time config loaded from app/.env; every KEY=VALUE becomes a BuildConfig String field.
 val envProps = Properties().apply {
