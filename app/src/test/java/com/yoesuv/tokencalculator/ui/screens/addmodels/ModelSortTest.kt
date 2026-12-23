@@ -95,6 +95,35 @@ class ModelSortTest {
     }
 
     @Test
+    fun `out-of-range timestamps sort as undated not by raw seconds`() {
+        // The parser accepts any finite `_seconds`, but the date formatter
+        // refuses values outside the representable Instant range — such rows
+        // render undated (provider only), so they must sink with the undated
+        // group instead of topping the list by their huge raw value.
+        val models = listOf(
+            model("far-future", releasedSeconds = 1e17),
+            model("dated", releasedSeconds = 1.750e9),
+        )
+        val newestIds = applyModelSort(models, ModelSort.NEWEST).map { it.id }
+        assertEquals(listOf("dated", "far-future"), newestIds)
+        val oldestIds = applyModelSort(models, ModelSort.OLDEST).map { it.id }
+        assertEquals(listOf("dated", "far-future"), oldestIds)
+    }
+
+    @Test
+    fun `out-of-range timestamps tie-break on display name like undated`() {
+        // Non-displayable seconds must not leak into the secondary key —
+        // otherwise the undated group sorts by meaningless raw values
+        // instead of falling through to the display-name tie-break.
+        val models = listOf(
+            model("huge-z", displayName = "Zulu", releasedSeconds = 1e17),
+            model("huge-a", displayName = "Alpha", releasedSeconds = 1e17),
+        )
+        val ids = applyModelSort(models, ModelSort.NEWEST).map { it.id }
+        assertEquals(listOf("huge-a", "huge-z"), ids)
+    }
+
+    @Test
     fun `sorting does not mutate the input list`() {
         val models = listOf(
             model("old", releasedSeconds = 1.0),

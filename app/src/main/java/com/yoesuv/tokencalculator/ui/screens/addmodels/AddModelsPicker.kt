@@ -81,6 +81,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -301,10 +302,19 @@ fun ModelSortMenu(
             ModelSort.entries.forEach { mode ->
                 DropdownMenuItem(
                     text = { Text(stringResource(mode.labelRes)) },
+                    // Non-visual twin of the check icon: TalkBack announces the
+                    // active ordering instead of three identical items.
+                    modifier = if (mode == sort) {
+                        Modifier.semantics { selected = true }
+                    } else {
+                        Modifier
+                    },
                     leadingIcon = {
                         if (mode == sort) {
                             Icon(
                                 imageVector = Icons.Filled.Check,
+                                // Decorative: `selected` above already carries
+                                // the meaning — announcing both is noise.
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp),
@@ -741,6 +751,11 @@ fun ModelPickerList(
         val queryChanged = previousQuery != onQuery
         previousSort = sort
         previousQuery = onQuery
+        // First composition after a recreation (rotation, fold posture,
+        // process death): nothing changed, but this effect still runs and the
+        // plain-remember flags read false — bailing out preserves the scroll
+        // position the list/grid states just restored via rememberSaveable.
+        if (!sortChanged && !queryChanged) return@LaunchedEffect
         val glide = sortChanged && !queryChanged &&
             listState.firstVisibleItemIndex < MaxGlideResetItems &&
             gridState.firstVisibleItemIndex < MaxGlideResetItems

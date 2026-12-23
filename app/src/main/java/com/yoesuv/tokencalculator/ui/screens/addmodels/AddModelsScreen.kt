@@ -288,7 +288,6 @@ fun AddModelsScreen(
         status = status,
         errorMessage = errorMessage,
         anyFree = anyFree,
-        sort = state.sort,
     )
 
     // Inline details column needs a pane wide enough to hold a form beside a
@@ -397,9 +396,9 @@ private data class AddModelsPickerData(
     val status: SelectionStatus,
     val errorMessage: String,
     val anyFree: Boolean,
-    /** Default mirrors the UI state (NAME) so previews show the real first frame. */
-    val sort: ModelSort = ModelSort.NAME,
 ) {
+    /** Derived from the UI state so the menu and list can never disagree. */
+    val sort: ModelSort get() = state.sort
     /** Search-visible ids first, then the whole catalog — the ghost slot's order. */
     val visibleIds: List<String> get() = filtered.map { it.id }
     val catalogIds: List<String> get() = catalog.map { it.id }
@@ -1011,7 +1010,6 @@ private val previewNewestData: AddModelsPickerData = run {
     )
     previewPickerData.copy(
         state = AddModelsUiState(sort = ModelSort.NEWEST),
-        sort = ModelSort.NEWEST,
         catalog = catalog,
         filtered = applyModelSort(catalog, ModelSort.NEWEST),
         selectedModels = catalog.take(1),
