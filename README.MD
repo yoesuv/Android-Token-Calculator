@@ -45,7 +45,7 @@ Your usage mix mirrors real traffic — agent-heavy workloads with lots of cache
 | UI | Jetpack Compose · Material 3 · Navigation Compose · adaptive layouts (WindowSizeClass + FoldingFeature) |
 | Architecture | MVVM · unidirectional state flow · pure-Kotlin domain layer |
 | Data | Firebase (live catalog, protected by App Check with Play Integrity; Analytics + Crashlytics) · Ktor client · DataStore preferences · kotlinx.serialization |
-| Platform | Kotlin 2.5 · AGP 9.4 · compileSdk 37 · minSdk 24 · core library desugaring |
+| Platform | Kotlin 2.5 · AGP 9.5 · compileSdk 37 · minSdk 24 · core library desugaring |
 | Quality | 16 unit-test suites covering pricing math, usage-mix editing, catalog validation, adaptive layout, and ViewModels |
 
 ## 📁 Project structure
