@@ -1,9 +1,11 @@
 package com.yoesuv.tokencalculator.ui.screens.addmodels
 
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -73,6 +75,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -130,6 +133,15 @@ private val FieldShape = RoundedCornerShape(14.dp)
 
 /** Sort button matches the search field's 52 dp min height. */
 private val SortButtonSize = 52.dp
+
+/** Item reorder motion shared by model rows and section headers. */
+private val ItemFadeInSpec: FiniteAnimationSpec<Float> = tween(durationMillis = 180)
+private val ItemFadeOutSpec: FiniteAnimationSpec<Float> = tween(durationMillis = 120)
+private val ItemPlacementSpec: FiniteAnimationSpec<IntOffset> = spring(stiffness = 380f)
+
+/** Beyond this many items from the top a sort-change reset snaps instead of
+ *  gliding — sweeping over a long list reads as a jump anyway. */
+private const val MaxGlideResetItems = 30
 
 /** Horizontal gutter shared by every picker surface. */
 private val Gutter = 20.dp
@@ -713,14 +725,32 @@ fun ModelPickerList(
     sort: ModelSort = ModelSort.NAME,
 ) {
     // Filter/sort changes reorder or shrink the list. With keyed rows Compose
-    // tries to keep the anchor key visible, which lands mid-list (or jumps
-    // when the key vanishes). Reset both list states to the top so a new
-    // result set always starts at its first row.
+    // anchors the scroll to the first visible item's key, which lands mid-
+    // list (or jumps when the key vanishes). Reset both list states to the
+    // top so a new result set always starts at its first row.
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
+    // Query changes snap — animating on every keystroke feels laggy. Sort
+    // switches glide to the top so the reorder plays out underneath the
+    // motion, unless the anchor already threw the viewport deep into the
+    // list — those snap, a long glide reads as a jump anyway.
+    var previousSort by remember { mutableStateOf(sort) }
+    var previousQuery by remember { mutableStateOf(onQuery) }
     LaunchedEffect(onQuery, sort) {
-        listState.scrollToItem(0)
-        gridState.scrollToItem(0)
+        val sortChanged = previousSort != sort
+        val queryChanged = previousQuery != onQuery
+        previousSort = sort
+        previousQuery = onQuery
+        val glide = sortChanged && !queryChanged &&
+            listState.firstVisibleItemIndex < MaxGlideResetItems &&
+            gridState.firstVisibleItemIndex < MaxGlideResetItems
+        if (glide) {
+            listState.animateScrollToItem(0)
+            gridState.animateScrollToItem(0)
+        } else {
+            listState.scrollToItem(0)
+            gridState.scrollToItem(0)
+        }
     }
     // Flat (date-sorted) mode has no provider header at the top — the first
     // row would sit ~3 dp under the SELECTED strip. Give the list the same
@@ -772,6 +802,13 @@ fun ModelPickerList(
                             ProviderSectionHeader(
                                 provider = group.provider,
                                 count = group.models.size,
+                                // Fades sections in/out across mode switches. No
+                                // placement spec — the sticky pin must never
+                                // fight a spring while scrolling.
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = ItemFadeInSpec,
+                                    fadeOutSpec = ItemFadeOutSpec,
+                                ),
                             )
                         }
                         items(group.models, key = { it.id }) { model ->
@@ -780,7 +817,11 @@ fun ModelPickerList(
                                 selected = model.id in selectedIds,
                                 onToggle = { onToggle(model.id) },
                                 onOpenDetails = { onOpenDetails(model.id) },
-                                modifier = Modifier.animateItem(),
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = ItemFadeInSpec,
+                                    placementSpec = ItemPlacementSpec,
+                                    fadeOutSpec = ItemFadeOutSpec,
+                                ),
                                 dense = denseRows,
                             )
                         }
@@ -792,7 +833,11 @@ fun ModelPickerList(
                                 selected = model.id in selectedIds,
                                 onToggle = { onToggle(model.id) },
                                 onOpenDetails = { onOpenDetails(model.id) },
-                                modifier = Modifier.animateItem(),
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = ItemFadeInSpec,
+                                    placementSpec = ItemPlacementSpec,
+                                    fadeOutSpec = ItemFadeOutSpec,
+                                ),
                                 dense = denseRows,
                                 flat = true,
                             )
@@ -815,6 +860,13 @@ fun ModelPickerList(
                             ProviderSectionHeader(
                                 provider = group.provider,
                                 count = group.models.size,
+                                // Grid section headers are ordinary items, so
+                                // they take the placement spring as well.
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = ItemFadeInSpec,
+                                    placementSpec = ItemPlacementSpec,
+                                    fadeOutSpec = ItemFadeOutSpec,
+                                ),
                             )
                         }
                         items(group.models, key = { it.id }) { model ->
@@ -823,7 +875,11 @@ fun ModelPickerList(
                                 selected = model.id in selectedIds,
                                 onToggle = { onToggle(model.id) },
                                 onOpenDetails = { onOpenDetails(model.id) },
-                                modifier = Modifier.animateItem(),
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = ItemFadeInSpec,
+                                    placementSpec = ItemPlacementSpec,
+                                    fadeOutSpec = ItemFadeOutSpec,
+                                ),
                                 dense = denseRows,
                             )
                         }
@@ -835,7 +891,11 @@ fun ModelPickerList(
                                 selected = model.id in selectedIds,
                                 onToggle = { onToggle(model.id) },
                                 onOpenDetails = { onOpenDetails(model.id) },
-                                modifier = Modifier.animateItem(),
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = ItemFadeInSpec,
+                                    placementSpec = ItemPlacementSpec,
+                                    fadeOutSpec = ItemFadeOutSpec,
+                                ),
                                 dense = denseRows,
                                 flat = true,
                             )
