@@ -282,6 +282,7 @@ fun AddModelsScreen(
     val pickerData = AddModelsPickerData(
         state = state,
         selection = selection,
+        selectedIds = selectedIds,
         selectedModels = selectedModels,
         catalog = catalog,
         filtered = filtered,
@@ -365,7 +366,6 @@ fun AddModelsScreen(
         if (!inlineDetails) {
             // skipPartiallyExpanded: open at full height so Close/prices are visible without scrolling.
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-            LaunchedEffect(Unit) { sheetState.expand() }
             ModalBottomSheet(
                 onDismissRequest = viewModel::onDetailsDismissed,
                 sheetState = sheetState,
@@ -390,6 +390,9 @@ fun AddModelsScreen(
 private data class AddModelsPickerData(
     val state: AddModelsUiState,
     val selection: SelectionState,
+    /** Built once per data instance instead of on every read: the list reads
+     * this set on every recomposition (and each `toSet()` is a new identity). */
+    val selectedIds: Set<String> = selection.ids.toSet(),
     val selectedModels: List<CatalogModel>,
     val catalog: List<CatalogModel>,
     val filtered: List<CatalogModel>,
@@ -402,7 +405,6 @@ private data class AddModelsPickerData(
     /** Search-visible ids first, then the whole catalog — the ghost slot's order. */
     val visibleIds: List<String> get() = filtered.map { it.id }
     val catalogIds: List<String> get() = catalog.map { it.id }
-    val selectedIds: Set<String> get() = selection.ids.toSet()
 }
 
 /**
@@ -599,7 +601,13 @@ private fun AddModelsTwoPane(
     // whole width below the header.
     val detailsId = if (inlineDetails) data.state.detailsModelId else null
     val detailsWidth = windowInfo.plan.detailsWidthDp.dp
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            // Part 08: on a landscape phone the search keyboard would otherwise
+            // cover the list and the Done bar — shrink above it instead.
+            .imePadding(),
+    ) {
         AddModelsHeader(
             data = data,
             actions = actions,
@@ -691,7 +699,13 @@ private fun AddModelsTabletop(
     actions: AddModelsActions,
 ) {
     val (insetStart, insetEnd) = contentPadding.horizontalInsets()
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            // Part 08: keep the list and Done usable when the search keyboard
+            // opens on the lower panel.
+            .imePadding(),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -700,8 +714,9 @@ private fun AddModelsTabletop(
             AddModelsHeader(
                 data = data,
                 actions = actions,
+                compact = windowInfo.isShortWindow,
                 modifier = Modifier.padding(
-                    top = contentPadding.calculateTopPadding() + SearchTopGap,
+                    top = contentPadding.calculateTopPadding() + headerTopGap(windowInfo),
                     start = insetStart + 20.dp,
                     end = insetEnd + 20.dp,
                 ),

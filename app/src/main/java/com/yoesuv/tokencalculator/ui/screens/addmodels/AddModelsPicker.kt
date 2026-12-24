@@ -80,6 +80,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -614,7 +615,7 @@ private fun EmptySlotChip(
                     ),
                 )
             }
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -1266,8 +1267,11 @@ private fun PickerLoading(modifier: Modifier = Modifier) {
         ),
         label = "picker-loading-alpha",
     )
+    val loadingText = stringResource(R.string.catalog_loading)
     Column(
-        modifier = modifier.padding(horizontal = Gutter - 4.dp),
+        modifier = modifier
+            .padding(horizontal = Gutter - 4.dp)
+            .semantics { contentDescription = loadingText },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         repeat(7) {
