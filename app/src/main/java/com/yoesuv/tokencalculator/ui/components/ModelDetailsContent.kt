@@ -1,6 +1,8 @@
 package com.yoesuv.tokencalculator.ui.components
 
 import android.content.res.Configuration
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -66,6 +68,7 @@ import com.yoesuv.tokencalculator.domain.parsePriceInput
 import com.yoesuv.tokencalculator.domain.sanitizeBalanceInput
 import com.yoesuv.tokencalculator.ui.theme.MonoLabel
 import com.yoesuv.tokencalculator.ui.theme.MonoSmall
+import com.yoesuv.tokencalculator.ui.theme.Motion
 import com.yoesuv.tokencalculator.ui.theme.TokenCalculatorTheme
 
 /**
@@ -287,6 +290,16 @@ private fun ModelHeader(model: CatalogModel, compact: Boolean) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                // Expanding/collapsing the blurb reflows the whole sheet below
+                // the header: animate the height so Pricing and the sections
+                // slide instead of jumping. The label swap stays instant — it
+                // is the affordance, not the content.
+                .animateContentSize(
+                    animationSpec = tween(
+                        durationMillis = Motion.ExpandDuration,
+                        easing = Motion.EaseOut,
+                    ),
+                )
                 .padding(16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

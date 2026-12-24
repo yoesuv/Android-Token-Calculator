@@ -1,6 +1,13 @@
 package com.yoesuv.tokencalculator.ui.screens.addmodels
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,9 +37,12 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -65,6 +75,7 @@ import com.yoesuv.tokencalculator.ui.SelectionStatus
 import com.yoesuv.tokencalculator.ui.components.ModelDetailsContent
 import com.yoesuv.tokencalculator.ui.components.ThemeTogglePill
 import com.yoesuv.tokencalculator.ui.screens.calculator.DEFAULT_CURRENCY
+import com.yoesuv.tokencalculator.ui.theme.Motion
 import com.yoesuv.tokencalculator.ui.theme.TokenCalculatorTheme
 
 /**
@@ -543,8 +554,18 @@ private fun AddModelsStacked(
                 ),
         )
         // Limit notice: every blocked pick bumps [SelectionState.alerts]; the
-        // store dismisses it ~4s later (Part 04). Shown above the list.
-        if (data.selection.alerts > 0) {
+        // store dismisses it ~4s later (Part 04). Shown above the list — the
+        // AnimatedVisibility wrapper keeps the list from jumping when the
+        // notice enters and when it disappears again.
+        AnimatedVisibility(
+            visible = data.selection.alerts > 0,
+            enter = expandVertically(
+                animationSpec = Motion.out(Motion.NoticeEnterDuration),
+            ) + fadeIn(tween(Motion.NoticeEnterDuration, easing = Motion.EaseOut)),
+            exit = shrinkVertically(
+                animationSpec = Motion.out(Motion.NoticeExitDuration),
+            ) + fadeOut(tween(Motion.PaneExitDuration, easing = Motion.EaseOut)),
+        ) {
             LimitNotice(
                 modifier = Modifier.padding(
                     start = insetStart + 20.dp,
@@ -620,7 +641,15 @@ private fun AddModelsTwoPane(
                     end = insetEnd + 20.dp,
                 ),
         )
-        if (data.selection.alerts > 0) {
+        AnimatedVisibility(
+            visible = data.selection.alerts > 0,
+            enter = expandVertically(
+                animationSpec = Motion.out(Motion.NoticeEnterDuration),
+            ) + fadeIn(tween(Motion.NoticeEnterDuration, easing = Motion.EaseOut)),
+            exit = shrinkVertically(
+                animationSpec = Motion.out(Motion.NoticeExitDuration),
+            ) + fadeOut(tween(Motion.PaneExitDuration, easing = Motion.EaseOut)),
+        ) {
             LimitNotice(
                 modifier = Modifier.padding(
                     start = insetStart + 20.dp,
@@ -656,18 +685,37 @@ private fun AddModelsTwoPane(
                     .fillMaxHeight()
                     .padding(start = insetStart, end = if (detailsId != null) 0.dp else insetEnd),
             )
-            detailsId?.let { modelId ->
-                AddModelsDetailsPane(
-                    modelId = modelId,
-                    fx = fx,
-                    priceOverrides = priceOverrides,
-                    onClose = onCloseDetails,
-                    actions = actions,
-                    modifier = Modifier
-                        .width(detailsWidth)
-                        .fillMaxHeight()
-                        .padding(end = insetEnd),
-                )
+            // Keep the last shown id so the pane can play its exit animation
+            // after `detailsId` has already gone null — without it the pane
+            // would vanish in one frame and the exit spec would never run.
+            var lastDetailsId by remember { mutableStateOf<String?>(detailsId) }
+            SideEffect { if (detailsId != null) lastDetailsId = detailsId }
+            val shownDetailsId = detailsId ?: lastDetailsId
+            AnimatedVisibility(
+                visible = detailsId != null,
+                enter = fadeIn(
+                    tween(Motion.PaneEnterDuration, easing = Motion.EaseOut),
+                ) + slideInHorizontally(
+                    animationSpec = tween(Motion.PaneEnterDuration, easing = Motion.EaseDrawer),
+                    initialOffsetX = { it / 6 },
+                ),
+                exit = fadeOut(
+                    tween(Motion.PaneExitDuration, easing = Motion.EaseOut),
+                ),
+            ) {
+                shownDetailsId?.let { modelId ->
+                    AddModelsDetailsPane(
+                        modelId = modelId,
+                        fx = fx,
+                        priceOverrides = priceOverrides,
+                        onClose = onCloseDetails,
+                        actions = actions,
+                        modifier = Modifier
+                            .width(detailsWidth)
+                            .fillMaxHeight()
+                            .padding(end = insetEnd),
+                    )
+                }
             }
         }
         PickerActionBar(
@@ -721,7 +769,15 @@ private fun AddModelsTabletop(
                     end = insetEnd + 20.dp,
                 ),
             )
-            if (data.selection.alerts > 0) {
+            AnimatedVisibility(
+                visible = data.selection.alerts > 0,
+                enter = expandVertically(
+                    animationSpec = Motion.out(Motion.NoticeEnterDuration),
+                ) + fadeIn(tween(Motion.NoticeEnterDuration, easing = Motion.EaseOut)),
+                exit = shrinkVertically(
+                    animationSpec = Motion.out(Motion.NoticeExitDuration),
+                ) + fadeOut(tween(Motion.PaneExitDuration, easing = Motion.EaseOut)),
+            ) {
                 LimitNotice(
                     modifier = Modifier.padding(
                         start = insetStart + 20.dp,

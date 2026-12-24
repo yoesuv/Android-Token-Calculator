@@ -1,5 +1,7 @@
 package com.yoesuv.tokencalculator.ui.screens.addmodels
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -98,6 +101,7 @@ import com.yoesuv.tokencalculator.ui.components.CtaButton
 import com.yoesuv.tokencalculator.ui.components.ProviderMark
 import com.yoesuv.tokencalculator.ui.components.providerDisplayName
 import com.yoesuv.tokencalculator.ui.theme.MonoSmall
+import com.yoesuv.tokencalculator.ui.theme.Motion
 import com.yoesuv.tokencalculator.ui.theme.focusIndicator
 import com.yoesuv.tokencalculator.ui.theme.inputBackground
 import com.yoesuv.tokencalculator.ui.theme.mutedForeground
@@ -772,149 +776,163 @@ fun ModelPickerList(
     // row would sit ~3 dp under the SELECTED strip. Give the list the same
     // 12 dp lead-in the header rows carry in NAME mode.
     val listTopPadding = if (sort == ModelSort.NAME) 0.dp else 12.dp
-    when {
-        status == SelectionStatus.Loading -> PickerLoading(modifier)
-        status == SelectionStatus.Error -> PickerMessage(
-            icon = Icons.Outlined.Warning,
-            title = stringResource(R.string.catalog_error),
-            body = errorMessage,
-            modifier = modifier,
-            action = {
-                Text(
-                    text = stringResource(R.string.retry),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable(onClick = onRetry),
+    // Loading → list is a one-time swap per screen open: a 200 ms crossfade
+    // bridges it instead of the skeleton vanishing in a frame. Error/empty
+    // states stay instant — they replace data the user is reading, where a
+    // fade reads as hesitation.
+    Crossfade(
+        targetState = status == SelectionStatus.Loading,
+        animationSpec = tween(Motion.CrossfadeDuration, easing = Motion.EaseOut),
+        label = "picker-loading-crossfade",
+        modifier = modifier,
+    ) { loading ->
+        if (loading) {
+            PickerLoading(modifier = Modifier)
+        } else {
+            when {
+                status == SelectionStatus.Error -> PickerMessage(
+                    icon = Icons.Outlined.Warning,
+                    title = stringResource(R.string.catalog_error),
+                    body = errorMessage,
+                    modifier = Modifier,
+                    action = {
+                        Text(
+                            text = stringResource(R.string.retry),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable(onClick = onRetry),
+                        )
+                    },
                 )
-            },
-        )
-        filtered.isEmpty() && catalog.isNotEmpty() -> PickerMessage(
-            icon = Icons.Outlined.SearchOff,
-            title = stringResource(R.string.no_match_title),
-            body = stringResource(R.string.no_models_match, onQuery),
-            modifier = modifier,
-        )
-        catalog.isEmpty() -> PickerMessage(
-            icon = Icons.Outlined.SearchOff,
-            title = stringResource(R.string.catalog_empty),
-            modifier = modifier,
-        )
-        else -> {
-            // NAME keeps the provider-grouped layout; the date modes flatten
-            // the list — the screen has already ordered `filtered`, so the
-            // rows below render straight through with no section headers,
-            // each row carrying its provider and release date (flat = true).
-            val groups = remember(filtered, sort) {
-                if (sort == ModelSort.NAME) groupByProvider(filtered) else emptyList()
-            }
-            if (columns <= 1) {
-                LazyColumn(
-                    modifier = modifier,
-                    state = listState,
-                    contentPadding = PaddingValues(top = listTopPadding, bottom = 12.dp),
-                ) {
-                    groups.forEach { group ->
-                        stickyHeader(key = "header-${group.provider}") {
-                            ProviderSectionHeader(
-                                provider = group.provider,
-                                count = group.models.size,
-                                // Fades sections in/out across mode switches. No
-                                // placement spec — the sticky pin must never
-                                // fight a spring while scrolling.
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = ItemFadeInSpec,
-                                    fadeOutSpec = ItemFadeOutSpec,
-                                ),
-                            )
-                        }
-                        items(group.models, key = { it.id }) { model ->
-                            ModelRow(
-                                model = model,
-                                selected = model.id in selectedIds,
-                                onToggle = { onToggle(model.id) },
-                                onOpenDetails = { onOpenDetails(model.id) },
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = ItemFadeInSpec,
-                                    placementSpec = ItemPlacementSpec,
-                                    fadeOutSpec = ItemFadeOutSpec,
-                                ),
-                                dense = denseRows,
-                            )
-                        }
+                filtered.isEmpty() && catalog.isNotEmpty() -> PickerMessage(
+                    icon = Icons.Outlined.SearchOff,
+                    title = stringResource(R.string.no_match_title),
+                    body = stringResource(R.string.no_models_match, onQuery),
+                    modifier = Modifier,
+                )
+                catalog.isEmpty() -> PickerMessage(
+                    icon = Icons.Outlined.SearchOff,
+                    title = stringResource(R.string.catalog_empty),
+                    modifier = Modifier,
+                )
+                else -> {
+                    // NAME keeps the provider-grouped layout; the date modes flatten
+                    // the list — the screen has already ordered `filtered`, so the
+                    // rows below render straight through with no section headers,
+                    // each row carrying its provider and release date (flat = true).
+                    val groups = remember(filtered, sort) {
+                        if (sort == ModelSort.NAME) groupByProvider(filtered) else emptyList()
                     }
-                    if (sort != ModelSort.NAME) {
-                        items(filtered, key = { it.id }) { model ->
-                            ModelRow(
-                                model = model,
-                                selected = model.id in selectedIds,
-                                onToggle = { onToggle(model.id) },
-                                onOpenDetails = { onOpenDetails(model.id) },
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = ItemFadeInSpec,
-                                    placementSpec = ItemPlacementSpec,
-                                    fadeOutSpec = ItemFadeOutSpec,
-                                ),
-                                dense = denseRows,
-                                flat = true,
-                            )
-                        }
-                    }
-                }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(columns),
-                    modifier = modifier,
-                    state = gridState,
-                    contentPadding = PaddingValues(top = listTopPadding, bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(PickerGridGutter),
-                ) {
-                    groups.forEach { group ->
-                        item(
-                            key = "header-${group.provider}",
-                            span = { GridItemSpan(maxLineSpan) },
+                    if (columns <= 1) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            state = listState,
+                            contentPadding = PaddingValues(top = listTopPadding, bottom = 12.dp),
                         ) {
-                            ProviderSectionHeader(
-                                provider = group.provider,
-                                count = group.models.size,
-                                // Grid section headers are ordinary items, so
-                                // they take the placement spring as well.
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = ItemFadeInSpec,
-                                    placementSpec = ItemPlacementSpec,
-                                    fadeOutSpec = ItemFadeOutSpec,
-                                ),
-                            )
+                            groups.forEach { group ->
+                                stickyHeader(key = "header-${group.provider}") {
+                                    ProviderSectionHeader(
+                                        provider = group.provider,
+                                        count = group.models.size,
+                                        // Fades sections in/out across mode switches. No
+                                        // placement spec — the sticky pin must never
+                                        // fight a spring while scrolling.
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = ItemFadeInSpec,
+                                            fadeOutSpec = ItemFadeOutSpec,
+                                        ),
+                                    )
+                                }
+                                items(group.models, key = { it.id }) { model ->
+                                    ModelRow(
+                                        model = model,
+                                        selected = model.id in selectedIds,
+                                        onToggle = { onToggle(model.id) },
+                                        onOpenDetails = { onOpenDetails(model.id) },
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = ItemFadeInSpec,
+                                            placementSpec = ItemPlacementSpec,
+                                            fadeOutSpec = ItemFadeOutSpec,
+                                        ),
+                                        dense = denseRows,
+                                    )
+                                }
+                            }
+                            if (sort != ModelSort.NAME) {
+                                items(filtered, key = { it.id }) { model ->
+                                    ModelRow(
+                                        model = model,
+                                        selected = model.id in selectedIds,
+                                        onToggle = { onToggle(model.id) },
+                                        onOpenDetails = { onOpenDetails(model.id) },
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = ItemFadeInSpec,
+                                            placementSpec = ItemPlacementSpec,
+                                            fadeOutSpec = ItemFadeOutSpec,
+                                        ),
+                                        dense = denseRows,
+                                        flat = true,
+                                    )
+                                }
+                            }
                         }
-                        items(group.models, key = { it.id }) { model ->
-                            ModelRow(
-                                model = model,
-                                selected = model.id in selectedIds,
-                                onToggle = { onToggle(model.id) },
-                                onOpenDetails = { onOpenDetails(model.id) },
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = ItemFadeInSpec,
-                                    placementSpec = ItemPlacementSpec,
-                                    fadeOutSpec = ItemFadeOutSpec,
-                                ),
-                                dense = denseRows,
-                            )
-                        }
-                    }
-                    if (sort != ModelSort.NAME) {
-                        items(filtered, key = { it.id }) { model ->
-                            ModelRow(
-                                model = model,
-                                selected = model.id in selectedIds,
-                                onToggle = { onToggle(model.id) },
-                                onOpenDetails = { onOpenDetails(model.id) },
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = ItemFadeInSpec,
-                                    placementSpec = ItemPlacementSpec,
-                                    fadeOutSpec = ItemFadeOutSpec,
-                                ),
-                                dense = denseRows,
-                                flat = true,
-                            )
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(columns),
+                            modifier = Modifier.fillMaxSize(),
+                            state = gridState,
+                            contentPadding = PaddingValues(top = listTopPadding, bottom = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(PickerGridGutter),
+                        ) {
+                            groups.forEach { group ->
+                                item(
+                                    key = "header-${group.provider}",
+                                    span = { GridItemSpan(maxLineSpan) },
+                                ) {
+                                    ProviderSectionHeader(
+                                        provider = group.provider,
+                                        count = group.models.size,
+                                        // Grid section headers are ordinary items, so
+                                        // they take the placement spring as well.
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = ItemFadeInSpec,
+                                            placementSpec = ItemPlacementSpec,
+                                            fadeOutSpec = ItemFadeOutSpec,
+                                        ),
+                                    )
+                                }
+                                items(group.models, key = { it.id }) { model ->
+                                    ModelRow(
+                                        model = model,
+                                        selected = model.id in selectedIds,
+                                        onToggle = { onToggle(model.id) },
+                                        onOpenDetails = { onOpenDetails(model.id) },
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = ItemFadeInSpec,
+                                            placementSpec = ItemPlacementSpec,
+                                            fadeOutSpec = ItemFadeOutSpec,
+                                        ),
+                                        dense = denseRows,
+                                    )
+                                }
+                            }
+                            if (sort != ModelSort.NAME) {
+                                items(filtered, key = { it.id }) { model ->
+                                    ModelRow(
+                                        model = model,
+                                        selected = model.id in selectedIds,
+                                        onToggle = { onToggle(model.id) },
+                                        onOpenDetails = { onOpenDetails(model.id) },
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = ItemFadeInSpec,
+                                            placementSpec = ItemPlacementSpec,
+                                            fadeOutSpec = ItemFadeOutSpec,
+                                        ),
+                                        dense = denseRows,
+                                        flat = true,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -990,26 +1008,51 @@ private fun ModelRow(
     dense: Boolean = false,
     flat: Boolean = false,
 ) {
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
-    val borderColor = if (selected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.subtleBorder
-    }
-    val nameColor = if (selected) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-    val idColor = if (selected) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        animationSpec = Motion.out(Motion.FeedbackDuration),
+        label = "model-row-container",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.subtleBorder
+        },
+        animationSpec = Motion.out(Motion.FeedbackDuration),
+        label = "model-row-border",
+    )
+    val nameColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = Motion.out(Motion.FeedbackDuration),
+        label = "model-row-name",
+    )
+    val idColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = Motion.out(Motion.FeedbackDuration),
+        label = "model-row-id",
+    )
+    val railColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            Color.Transparent
+        },
+        animationSpec = Motion.out(Motion.FeedbackDuration),
+        label = "model-row-rail",
+    )
     // Dense-row type: the theme roles stepped down two sp, derived here (not
     // hardcoded file-level copies) so a future Typography/MonoSmall change
     // cannot silently diverge from its dense variant.
@@ -1055,13 +1098,7 @@ private fun ModelRow(
                     .width(3.dp)
                     .height(32.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            Color.Transparent
-                        },
-                    ),
+                    .background(railColor),
             )
             Spacer(Modifier.width(if (dense) 8.dp else 12.dp))
             SelectionDisc(selected = selected)
@@ -1126,32 +1163,42 @@ private fun SelectionDisc(
     modifier: Modifier = Modifier,
 ) {
     val size = 22.dp
-    if (selected) {
-        Box(
-            modifier = modifier
-                .size(size)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Check,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(14.dp),
+    // Crossfade instead of a hard swap: the disc morphs from the outlined
+    // empty slot to the filled check in 140 ms, so a toggle reads as feedback
+    // rather than a teleport. Subtle enough for a tens-per-day action.
+    Crossfade(
+        targetState = selected,
+        animationSpec = Motion.out(Motion.FeedbackDuration),
+        label = "selection-disc",
+        modifier = modifier.size(size),
+    ) { isSelected ->
+        if (isSelected) {
+            Box(
+                modifier = Modifier
+                    .size(size)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(size)
+                    .clip(CircleShape)
+                    .border(
+                        width = 1.5.dp,
+                        color = MaterialTheme.colorScheme.outline,
+                        shape = CircleShape,
+                    ),
             )
         }
-    } else {
-        Box(
-            modifier = modifier
-                .size(size)
-                .clip(CircleShape)
-                .border(
-                    width = 1.5.dp,
-                    color = MaterialTheme.colorScheme.outline,
-                    shape = CircleShape,
-                ),
-        )
     }
 }
 
