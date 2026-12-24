@@ -1,5 +1,10 @@
 package com.yoesuv.tokencalculator.ui.components
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.yoesuv.tokencalculator.R
 import com.yoesuv.tokencalculator.domain.CURRENCIES
 import com.yoesuv.tokencalculator.ui.theme.MonoLabel
+import com.yoesuv.tokencalculator.ui.theme.Motion
 import com.yoesuv.tokencalculator.ui.theme.mutedForeground
 import com.yoesuv.tokencalculator.ui.theme.subtleBorder
 import com.yoesuv.tokencalculator.ui.theme.subtleForeground
@@ -137,7 +143,35 @@ private fun CurrencyRows(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Box(Modifier.size(16.dp)) {
-                            if (isSelected) {
+                            // The 16 dp box reserves the space, so the check can
+                            // settle into place instead of popping in: scale from
+                            // half size on the standard ease-out, out slightly
+                            // faster. Compose honors the system animator duration
+                            // scale, so animations-off users get a snap.
+                            // Qualified: the row scope in this menu provides a
+                            // RowScope.AnimatedVisibility overload that would
+                            // otherwise win the implicit-receiver resolution.
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = isSelected,
+                                enter = fadeIn(
+                                    animationSpec = tween(
+                                        durationMillis = Motion.FeedbackDuration,
+                                        easing = Motion.EaseOut,
+                                    ),
+                                ) + scaleIn(
+                                    initialScale = 0.5f,
+                                    animationSpec = tween(
+                                        durationMillis = Motion.FeedbackDuration,
+                                        easing = Motion.EaseOut,
+                                    ),
+                                ),
+                                exit = fadeOut(
+                                    animationSpec = tween(durationMillis = 100),
+                                ) + scaleOut(
+                                    targetScale = 0.5f,
+                                    animationSpec = tween(durationMillis = 100),
+                                ),
+                            ) {
                                 Icon(
                                     imageVector = Icons.Filled.Check,
                                     contentDescription = null,
