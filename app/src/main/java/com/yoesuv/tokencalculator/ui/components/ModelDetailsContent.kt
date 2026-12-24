@@ -1,8 +1,13 @@
 package com.yoesuv.tokencalculator.ui.components
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -136,98 +141,120 @@ fun ModelDetailsContent(
                     .widthIn(max = CONTENT_MAX_WIDTH)
                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             ) {
-                model?.let { current ->
-                    val editedKinds = priceOverrides[current.id]?.kinds ?: emptySet()
-                    val specs = buildList {
-                        add(stringResource(R.string.context_window) to formatTokens(current.context))
-                        current.max?.let { add(stringResource(R.string.max_output) to formatTokens(it)) }
-                        formatModalities(current.modalities)?.let {
-                            add(stringResource(R.string.modalities) to it)
-                        }
-                        CatalogDateFormat.format(current.released)?.let {
-                            add(stringResource(R.string.released) to it)
-                        }
-                        CatalogDateFormat.format(current.cutoff)?.let {
-                            add(stringResource(R.string.knowledge_cutoff) to it)
-                        }
-                    }
+                // In the two-pane inline host the user can switch models while the
+                // pane stays open: crossfade the whole body so the header, prices and
+                // specs do not teleport. Sheet hosts pass a fixed model, so the
+                // animation never fires there. Size is not animated (`using(null)`):
+                // the pane is a fixed-width scroll column and the two models overlay
+                // in place while they crossfade.
+                AnimatedContent(
+                    targetState = model,
+                    contentKey = { it?.id },
+                    transitionSpec = {
+                        (fadeIn(Motion.out<Float>(Motion.CrossfadeDuration)) togetherWith
+                            fadeOut(tween(Motion.PaneExitDuration, easing = Motion.EaseOut)))
+                            .using(null)
+                    },
+                    label = "modelDetails",
+                ) { current ->
+                    current?.let {
+                        // AnimatedContent lays its content out in a single slot, so the
+                        // body needs its own Column to keep header, pricing and specs
+                        // stacked instead of overlaid.
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            val editedKinds = priceOverrides[current.id]?.kinds ?: emptySet()
+                            val specs = buildList {
+                                add(stringResource(R.string.context_window) to formatTokens(current.context))
+                                current.max?.let { add(stringResource(R.string.max_output) to formatTokens(it)) }
+                                formatModalities(current.modalities)?.let {
+                                    add(stringResource(R.string.modalities) to it)
+                                }
+                                CatalogDateFormat.format(current.released)?.let {
+                                    add(stringResource(R.string.released) to it)
+                                }
+                                CatalogDateFormat.format(current.cutoff)?.let {
+                                    add(stringResource(R.string.knowledge_cutoff) to it)
+                                }
+                            }
 
-                    ModelHeader(current, compact)
-                    Spacer(Modifier.height(12.dp))
+                            ModelHeader(current, compact)
+                            Spacer(Modifier.height(12.dp))
 
-                    // The cache row renders even when unpublished ("—" + editor with an
-                    // empty prefill) — the editor must never invent a starting price,
-                    // but the user may still add one (Vite `MODEL_FACTS.cache`).
-                    val pricing: @Composable (Modifier) -> Unit = { cardModifier ->
-                        DetailsCard(
-                            title = stringResource(R.string.pricing_section),
-                            modifier = cardModifier,
-                        ) {
-                            PriceRow(
-                                model = current,
-                                kind = PriceKind.INPUT,
-                                labelRes = R.string.detail_input_price,
-                                fx = fx,
-                                edited = PriceKind.INPUT in editedKinds,
-                                editing = editing == PriceKind.INPUT,
-                                canStartEdit = editing == null,
-                                onStartEdit = { editing = PriceKind.INPUT },
-                                onStopEdit = { editing = null },
-                                onSavePrice = onSavePrice,
-                            )
-                            HorizontalDivider(color = dividerColor())
-                            PriceRow(
-                                model = current,
-                                kind = PriceKind.OUTPUT,
-                                labelRes = R.string.detail_output_price,
-                                fx = fx,
-                                edited = PriceKind.OUTPUT in editedKinds,
-                                editing = editing == PriceKind.OUTPUT,
-                                canStartEdit = editing == null,
-                                onStartEdit = { editing = PriceKind.OUTPUT },
-                                onStopEdit = { editing = null },
-                                onSavePrice = onSavePrice,
-                            )
-                            HorizontalDivider(color = dividerColor())
-                            PriceRow(
-                                model = current,
-                                kind = PriceKind.CACHE,
-                                labelRes = R.string.detail_cache_price,
-                                fx = fx,
-                                edited = PriceKind.CACHE in editedKinds,
-                                editing = editing == PriceKind.CACHE,
-                                canStartEdit = editing == null,
-                                onStartEdit = { editing = PriceKind.CACHE },
-                                onStopEdit = { editing = null },
-                                onSavePrice = onSavePrice,
-                            )
-                        }
-                    }
-                    val specsCard: @Composable (Modifier) -> Unit = { cardModifier ->
-                        DetailsCard(
-                            title = stringResource(R.string.specs_section),
-                            modifier = cardModifier,
-                        ) {
-                            specs.forEachIndexed { index, (label, value) ->
-                                if (index > 0) HorizontalDivider(color = dividerColor())
-                                DetailRow(label, value)
+                            // The cache row renders even when unpublished ("—" + editor with an
+                            // empty prefill) — the editor must never invent a starting price,
+                            // but the user may still add one (Vite `MODEL_FACTS.cache`).
+                            val pricing: @Composable (Modifier) -> Unit = { cardModifier ->
+                                DetailsCard(
+                                    title = stringResource(R.string.pricing_section),
+                                    modifier = cardModifier,
+                                ) {
+                                    PriceRow(
+                                        model = current,
+                                        kind = PriceKind.INPUT,
+                                        labelRes = R.string.detail_input_price,
+                                        fx = fx,
+                                        edited = PriceKind.INPUT in editedKinds,
+                                        editing = editing == PriceKind.INPUT,
+                                        canStartEdit = editing == null,
+                                        onStartEdit = { editing = PriceKind.INPUT },
+                                        onStopEdit = { editing = null },
+                                        onSavePrice = onSavePrice,
+                                    )
+                                    HorizontalDivider(color = dividerColor())
+                                    PriceRow(
+                                        model = current,
+                                        kind = PriceKind.OUTPUT,
+                                        labelRes = R.string.detail_output_price,
+                                        fx = fx,
+                                        edited = PriceKind.OUTPUT in editedKinds,
+                                        editing = editing == PriceKind.OUTPUT,
+                                        canStartEdit = editing == null,
+                                        onStartEdit = { editing = PriceKind.OUTPUT },
+                                        onStopEdit = { editing = null },
+                                        onSavePrice = onSavePrice,
+                                    )
+                                    HorizontalDivider(color = dividerColor())
+                                    PriceRow(
+                                        model = current,
+                                        kind = PriceKind.CACHE,
+                                        labelRes = R.string.detail_cache_price,
+                                        fx = fx,
+                                        edited = PriceKind.CACHE in editedKinds,
+                                        editing = editing == PriceKind.CACHE,
+                                        canStartEdit = editing == null,
+                                        onStartEdit = { editing = PriceKind.CACHE },
+                                        onStopEdit = { editing = null },
+                                        onSavePrice = onSavePrice,
+                                    )
+                                }
+                            }
+                            val specsCard: @Composable (Modifier) -> Unit = { cardModifier ->
+                                DetailsCard(
+                                    title = stringResource(R.string.specs_section),
+                                    modifier = cardModifier,
+                                ) {
+                                    specs.forEachIndexed { index, (label, value) ->
+                                        if (index > 0) HorizontalDivider(color = dividerColor())
+                                        DetailRow(label, value)
+                                    }
+                                }
+                            }
+
+                            if (wide) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    pricing(Modifier.weight(1f))
+                                    specsCard(Modifier.weight(1f))
+                                }
+                            } else {
+                                pricing(Modifier.fillMaxWidth())
+                                Spacer(Modifier.height(12.dp))
+                                specsCard(Modifier.fillMaxWidth())
                             }
                         }
-                    }
-
-                    if (wide) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            pricing(Modifier.weight(1f))
-                            specsCard(Modifier.weight(1f))
-                        }
-                    } else {
-                        pricing(Modifier.fillMaxWidth())
-                        Spacer(Modifier.height(12.dp))
-                        specsCard(Modifier.fillMaxWidth())
                     }
                 }
 
@@ -420,66 +447,80 @@ private fun PriceRow(
     onSavePrice: (PriceKind, Double) -> Unit,
 ) {
     val label = stringResource(labelRes)
-    if (editing) {
-        PriceEditor(
-            model = model,
-            kind = kind,
-            label = label,
-            fx = fx,
-            onSave = { cents ->
-                onSavePrice(kind, cents)
-                onStopEdit()
-            },
-            onCancel = onStopEdit,
-        )
-    } else {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    label,
-                    style = MonoLabel,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                if (edited) {
-                    Surface(
-                        modifier = Modifier.padding(top = 4.dp),
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ) {
-                        Text(
-                            stringResource(R.string.edited),
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                        )
+    // Crossfade row ↔ editor and animate the height so the pricing card (and
+    // the specs card below it) glide instead of jumping when an editor opens
+    // or closes. The **edited** chip enters with the returning row under the
+    // same fade, so it needs no separate animation.
+    AnimatedContent(
+        targetState = editing,
+        transitionSpec = {
+            (fadeIn(Motion.out<Float>(Motion.CrossfadeDuration)) togetherWith
+                fadeOut(tween(Motion.PaneExitDuration, easing = Motion.EaseOut)))
+                .using(SizeTransform(clip = false))
+        },
+        label = "priceRow",
+    ) { isEditing ->
+        if (isEditing) {
+            PriceEditor(
+                model = model,
+                kind = kind,
+                label = label,
+                fx = fx,
+                onSave = { cents ->
+                    onSavePrice(kind, cents)
+                    onStopEdit()
+                },
+                onCancel = onStopEdit,
+            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        label,
+                        style = MonoLabel,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (edited) {
+                        Surface(
+                            modifier = Modifier.padding(top = 4.dp),
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ) {
+                            Text(
+                                stringResource(R.string.edited),
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
                     }
                 }
-            }
-            Text(
-                formatPriceInfo(model, kind, fx),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.End,
-            )
-            Spacer(Modifier.size(4.dp))
-            FilledTonalIconButton(
-                onClick = onStartEdit,
-                enabled = canStartEdit,
-                modifier = Modifier.size(48.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Edit,
-                    contentDescription = stringResource(
-                        R.string.price_edit_cd,
-                        label,
-                        model.displayName
-                    ),
+                Text(
+                    formatPriceInfo(model, kind, fx),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.End,
                 )
+                Spacer(Modifier.size(4.dp))
+                FilledTonalIconButton(
+                    onClick = onStartEdit,
+                    enabled = canStartEdit,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Edit,
+                        contentDescription = stringResource(
+                            R.string.price_edit_cd,
+                            label,
+                            model.displayName
+                        ),
+                    )
+                }
             }
         }
     }
