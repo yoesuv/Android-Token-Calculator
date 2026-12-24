@@ -1,6 +1,12 @@
 package com.yoesuv.tokencalculator.ui.screens.calculator
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -39,10 +46,12 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -64,6 +73,7 @@ import com.yoesuv.tokencalculator.ui.components.sectionCardElevation
 import com.yoesuv.tokencalculator.ui.components.sectionShadow
 import com.yoesuv.tokencalculator.ui.theme.MonoLabel
 import com.yoesuv.tokencalculator.ui.theme.MonoSmall
+import com.yoesuv.tokencalculator.ui.theme.Motion
 import com.yoesuv.tokencalculator.ui.theme.TokenCalculatorTheme
 import com.yoesuv.tokencalculator.ui.theme.rememberUsageMixColors
 import kotlin.math.roundToInt
@@ -139,18 +149,37 @@ fun UsageCompositionContent(
                         .padding(top = 12.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (wide) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            composition(Modifier.weight(1f))
-                            preview(Modifier.weight(1f))
+                    // Crossing the breakpoint while the editor is open (freeform
+                    // resize, unfold) swaps the two cards between stacked and
+                    // side-by-side: crossfade instead of teleporting. The scroll
+                    // state lives on this Column, so it survives the swap.
+                    AnimatedContent(
+                        targetState = wide,
+                        modifier = Modifier.fillMaxWidth(),
+                        transitionSpec = {
+                            fadeIn(
+                                tween(Motion.PaneEnterDuration, easing = Motion.EaseOut),
+                            ) togetherWith fadeOut(
+                                tween(Motion.PaneExitDuration, easing = Motion.EaseOut),
+                            )
+                        },
+                        label = "usageLayout",
+                    ) { wideLayout ->
+                        if (wideLayout) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                composition(Modifier.weight(1f))
+                                preview(Modifier.weight(1f))
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                composition(Modifier.fillMaxWidth())
+                                preview(Modifier.fillMaxWidth())
+                            }
                         }
-                    } else {
-                        composition(Modifier.fillMaxWidth())
-                        preview(Modifier.fillMaxWidth())
                     }
                     CompositionNotes()
                 }
@@ -327,6 +356,20 @@ private fun UsageActions(
     onReset: () -> Unit,
     onApply: () -> Unit,
 ) {
+    // Ease Apply between its disabled and enabled colours when the first drag
+    // creates a pending change (and back if the draft returns to committed).
+    // `enabled` stays immediate for interaction/semantics; only the colour eases.
+    val baseColors = ButtonDefaults.filledTonalButtonColors()
+    val containerColor by animateColorAsState(
+        targetValue = if (canApply) baseColors.containerColor else baseColors.disabledContainerColor,
+        animationSpec = Motion.out<Color>(Motion.FeedbackDuration),
+        label = "applyContainerColor",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (canApply) baseColors.contentColor else baseColors.disabledContentColor,
+        animationSpec = Motion.out<Color>(Motion.FeedbackDuration),
+        label = "applyContentColor",
+    )
     Column(modifier = Modifier.fillMaxWidth()) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
         Row(
@@ -341,6 +384,14 @@ private fun UsageActions(
             FilledTonalButton(
                 onClick = onApply,
                 enabled = canApply,
+                // Both slots carry the animated colour so the disabled branch
+                // eases too instead of snapping to the static disabled colour.
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = containerColor,
+                    contentColor = contentColor,
+                    disabledContainerColor = containerColor,
+                    disabledContentColor = contentColor,
+                ),
             ) { Text(stringResource(R.string.apply)) }
         }
     }
