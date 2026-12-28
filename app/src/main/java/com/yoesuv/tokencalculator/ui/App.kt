@@ -1,25 +1,50 @@
 package com.yoesuv.tokencalculator.ui
 
+import android.app.Activity
 import android.util.Log
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.yoesuv.tokencalculator.adaptive.AppWindowInfo
 import com.yoesuv.tokencalculator.adaptive.AppWindowInfoProvider
 import com.yoesuv.tokencalculator.navigation.AppNavHost
 import com.yoesuv.tokencalculator.navigation.InitialTarget
+import com.yoesuv.tokencalculator.ui.components.InAppUpdateDialog
 import com.yoesuv.tokencalculator.ui.theme.ThemePreferenceStore
+import com.yoesuv.tokencalculator.update.InAppUpdateViewModel
+import com.yoesuv.tokencalculator.update.PlayInAppUpdateManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.IOException
 
 private const val TAG = "App"
+
+/**
+ * Release-only flexible in-app update flow: Play Core needs the Play Store
+ * connection, so the ViewModel is built from the Application context and is
+ * disabled for debug builds by default.
+ */
+private val inAppUpdateViewModelFactory = viewModelFactory {
+    initializer {
+        val application = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
+            ?: error("Application context is required for InAppUpdateViewModel")
+        InAppUpdateViewModel(PlayInAppUpdateManager(application))
+    }
+}
 
 @Composable
 fun App(
@@ -33,6 +58,20 @@ fun App(
     // selection. viewModel() keeps it across config changes, like any
     // activity-scoped ViewModel.
     val selectionStore: ModelSelectionStore = viewModel()
+    val updateViewModel: InAppUpdateViewModel = viewModel(factory = inAppUpdateViewModelFactory)
+    val updateState by updateViewModel.state.collectAsState()
+
+    // Startup-only trigger: App composes when the 2 s splash hands off, so the
+    // check runs once per launch, after the user sees the app rather than
+    // competing with the splash.
+    LaunchedEffect(Unit) {
+        updateViewModel.checkForUpdateOnStartup()
+    }
+    val updateLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        updateViewModel.onUpdateFlowResult(result.resultCode == Activity.RESULT_OK)
+    }
 
     // Re-fetch the catalog and FX table whenever the app returns from the
     // background. App-wide on purpose: the store is shared by every screen, so
@@ -93,4 +132,18 @@ fun App(
                 },
             )
         }
+
+    InAppUpdateDialog(
+        state = updateState,
+        onUpdate = {
+            (context as? Activity)?.let { activity ->
+                updateViewModel.startUpdateFlow(activity, updateLauncher)
+            }
+        },
+        onLater = updateViewModel::onLater,
+        onHideDownload = updateViewModel::onHideDownload,
+        onRestart = updateViewModel::onRestart,
+        onDismissFailure = updateViewModel::onDismissFailure,
+        onRetry = updateViewModel::onRetry,
+    )
 }

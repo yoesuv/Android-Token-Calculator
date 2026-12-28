@@ -108,4 +108,20 @@
     <string name="about_link_x_url" translatable="false">https://x.com/yoesuv</string>
     <string name="about_link_coffee_url" translatable="false">https://buymeacoffee.com/yoesuv</string>
     <string name="about_link_web_url" translatable="false">https://token-calculator-43db8.web.app/</string>
+
+    <!-- In-app update (flexible) -->
+    <string name="update_available_title">Update available</string>
+    <string name="update_available_message">A newer version of Token Calculator is available on Google Play. Download it in the background and restart when it is ready.</string>
+    <string name="update_now">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading_title">Downloading update</string>
+    <string name="update_downloading_message">You can keep using the app while the update downloads.</string>
+    <string name="update_download_progress">%1$d%%</string>
+    <string name="update_continue_in_background">Continue in background</string>
+    <string name="update_ready_title">Update ready</string>
+    <string name="update_ready_message">The update has finished downloading. Restart the app to apply it.</string>
+    <string name="update_restart">Restart</string>
+    <string name="update_failed_title">Update failed</string>
+    <string name="update_failed_message">The update could not be downloaded. Please try again later.</string>
+    <string name="update_retry">Retry</string>
 </resources>
