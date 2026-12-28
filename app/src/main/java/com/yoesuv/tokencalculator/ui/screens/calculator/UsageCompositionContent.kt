@@ -430,8 +430,9 @@ private fun SectionCard(
  * [rememberUsageMixColors] — cache in the accent, input in amber, output in the cool
  * chip tone — three hues far enough apart to keep their edges in a 12 dp bar.
  *
- * `fill = false` on the weighted children keeps a zero share at zero width
- * instead of handing it an even slice of the bar.
+ * Zero shares are skipped entirely: `RowScope.weight` requires a weight
+ * strictly greater than zero, so weighting a 0% share would throw on
+ * recomposition. `fill = false` keeps the remaining segments proportional.
  */
 @Composable
 private fun MixBar(draft: UsageMix, total: Int) {
@@ -449,17 +450,19 @@ private fun MixBar(draft: UsageMix, total: Int) {
             .background(MaterialTheme.colorScheme.surfaceVariant),
     ) {
         shares.forEach { (share, color) ->
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .weight(weight = share.toFloat().coerceAtLeast(0f), fill = false),
-            ) {
+            if (share > 0) {
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
-                        .fillMaxWidth()
-                        .background(color),
-                )
+                        .weight(weight = share.toFloat(), fill = false),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth()
+                            .background(color),
+                    )
+                }
             }
         }
         if (total < 100) {
