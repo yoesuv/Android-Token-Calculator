@@ -19,6 +19,7 @@ firebase-bom = "35.2.0"
 google-services = "4.6.0"
 crashlytics = "3.0.8"
 ktor = "3.6.3"
+app-update = "2.1.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "core-ktx" }
@@ -50,6 +51,7 @@ firebase-appcheck-playintegrity = { group = "com.google.firebase", name = "fireb
 firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-android = { module = "io.ktor:ktor-client-android", version.ref = "ktor" }
+play-app-update-ktx = { module = "com.google.android.play:app-update-ktx", version.ref = "app-update" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

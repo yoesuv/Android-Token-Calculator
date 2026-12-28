@@ -148,5 +148,8 @@ dependencies {
     // HttpURLConnection leg); versions pinned in libs.versions.toml.
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.android)
+    // In-app updates (flexible, startup check, release builds only — gated in
+    // InAppUpdateViewModel by !BuildConfig.DEBUG).
+    implementation(libs.play.app.update.ktx)
     testImplementation(libs.kotlinx.coroutines.test)
 }
