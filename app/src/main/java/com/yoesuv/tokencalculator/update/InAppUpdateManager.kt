@@ -1,6 +1,5 @@
 package com.yoesuv.tokencalculator.update
 
-import android.app.Activity
 import android.content.Context
 import android.util.Log
 import androidx.activity.result.ActivityResultLauncher
@@ -21,6 +20,7 @@ import kotlinx.coroutines.CancellationException
 data class UpdateInfo(
     val available: Boolean,
     val downloaded: Boolean,
+    val downloading: Boolean,
     val appUpdateInfo: AppUpdateInfo?,
 )
 
@@ -30,7 +30,6 @@ data class UpdateProgress(
     val status: UpdateInstallStatus,
     val bytesDownloaded: Long = 0L,
     val totalBytes: Long = 0L,
-    val errorCode: Int? = null,
 )
 
 /**
@@ -42,7 +41,6 @@ interface InAppUpdateManager {
     fun startListening(onProgress: (UpdateProgress) -> Unit)
     fun stopListening()
     fun startUpdateFlow(
-        activity: Activity,
         info: AppUpdateInfo,
         launcher: ActivityResultLauncher<IntentSenderRequest>,
     ): Boolean
@@ -68,6 +66,7 @@ class PlayInAppUpdateManager(context: Context) : InAppUpdateManager {
             available = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
                 info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE),
             downloaded = info.installStatus() == InstallStatus.DOWNLOADED,
+            downloading = info.installStatus() == InstallStatus.DOWNLOADING,
             appUpdateInfo = info,
         )
     } catch (e: CancellationException) {
@@ -85,7 +84,6 @@ class PlayInAppUpdateManager(context: Context) : InAppUpdateManager {
     }
 
     override fun startUpdateFlow(
-        activity: Activity,
         info: AppUpdateInfo,
         launcher: ActivityResultLauncher<IntentSenderRequest>,
     ): Boolean = try {
@@ -127,5 +125,4 @@ private fun InstallState.toProgress(): UpdateProgress = UpdateProgress(
     },
     bytesDownloaded = bytesDownloaded(),
     totalBytes = totalBytesToDownload(),
-    errorCode = if (installStatus() == InstallStatus.FAILED) installErrorCode() else null,
 )

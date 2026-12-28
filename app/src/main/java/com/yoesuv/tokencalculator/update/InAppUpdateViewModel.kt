@@ -1,10 +1,10 @@
 package com.yoesuv.tokencalculator.update
 
-import android.app.Activity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.android.play.core.appupdate.AppUpdateInfo
 import com.yoesuv.tokencalculator.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,7 +18,7 @@ data class InAppUpdateUiState(
     val stage: InAppUpdateStage = InAppUpdateStage.IDLE,
     /** Download percent (0..100), `null` while the size is still unknown. */
     val progress: Int? = null,
-    val appUpdateInfo: com.google.android.play.core.appupdate.AppUpdateInfo? = null,
+    val appUpdateInfo: AppUpdateInfo? = null,
     val dialogVisible: Boolean = false,
 )
 
@@ -56,6 +56,13 @@ class InAppUpdateViewModel(
                     dialogVisible = true,
                 )
             }
+            info.downloading -> {
+                manager.startListening(::onProgress)
+                _state.value = InAppUpdateUiState(
+                    stage = InAppUpdateStage.DOWNLOADING,
+                    dialogVisible = true,
+                )
+            }
             info.available -> {
                 manager.startListening(::onProgress)
                 _state.value = InAppUpdateUiState(
@@ -67,14 +74,19 @@ class InAppUpdateViewModel(
         }
     }
 
+    /** Terminal reset: back to IDLE and unsubscribe from Play install events. */
+    private fun reset() {
+        manager.stopListening()
+        _state.value = InAppUpdateUiState()
+    }
+
     /** Launch Play's own confirmation dialog; returns false if it could not start. */
     fun startUpdateFlow(
-        activity: Activity,
         launcher: ActivityResultLauncher<IntentSenderRequest>,
     ): Boolean {
         val info = _state.value.appUpdateInfo ?: return false
-        if (!manager.startUpdateFlow(activity, info, launcher)) {
-            _state.value = InAppUpdateUiState()
+        if (!manager.startUpdateFlow(info, launcher)) {
+            reset()
             return false
         }
         return true
@@ -83,12 +95,8 @@ class InAppUpdateViewModel(
     /** Result of Play's own update confirmation dialog. */
     fun onUpdateFlowResult(accepted: Boolean) {
         if (!accepted) {
-            _state.update {
-                if (it.stage == InAppUpdateStage.AVAILABLE) {
-                    InAppUpdateUiState()
-                } else {
-                    it
-                }
+            if (_state.value.stage == InAppUpdateStage.AVAILABLE) {
+                reset()
             }
             return
         }
@@ -119,19 +127,17 @@ class InAppUpdateViewModel(
             UpdateInstallStatus.FAILED -> _state.update {
                 it.copy(stage = InAppUpdateStage.FAILED, dialogVisible = true)
             }
-            UpdateInstallStatus.CANCELED -> _state.value = InAppUpdateUiState()
+            UpdateInstallStatus.CANCELED -> reset()
             UpdateInstallStatus.OTHER -> Unit
         }
     }
 
     /** "Later" on the available prompt or the restart prompt. */
     fun onLater() {
-        _state.update {
-            if (it.stage == InAppUpdateStage.AVAILABLE) {
-                InAppUpdateUiState()
-            } else {
-                it.copy(dialogVisible = false)
-            }
+        if (_state.value.stage == InAppUpdateStage.AVAILABLE) {
+            reset()
+        } else {
+            _state.update { it.copy(dialogVisible = false) }
         }
     }
 
@@ -145,11 +151,11 @@ class InAppUpdateViewModel(
     }
 
     fun onDismissFailure() {
-        _state.value = InAppUpdateUiState()
+        reset()
     }
 
     fun onRetry() {
-        _state.value = InAppUpdateUiState()
+        reset()
         viewModelScope.launch { checkNow() }
     }
 

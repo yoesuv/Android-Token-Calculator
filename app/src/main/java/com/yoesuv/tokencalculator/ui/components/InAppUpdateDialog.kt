@@ -10,6 +10,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -18,6 +20,7 @@ import com.yoesuv.tokencalculator.ui.theme.MonoSmall
 import com.yoesuv.tokencalculator.ui.theme.subtleForeground
 import com.yoesuv.tokencalculator.update.InAppUpdateStage
 import com.yoesuv.tokencalculator.update.InAppUpdateUiState
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Material 3 dialogs for the flexible in-app update flow. Play Core shows its
@@ -27,7 +30,7 @@ import com.yoesuv.tokencalculator.update.InAppUpdateUiState
  */
 @Composable
 fun InAppUpdateDialog(
-    state: InAppUpdateUiState,
+    stateFlow: StateFlow<InAppUpdateUiState>,
     onUpdate: () -> Unit,
     onLater: () -> Unit,
     onHideDownload: () -> Unit,
@@ -35,6 +38,7 @@ fun InAppUpdateDialog(
     onDismissFailure: () -> Unit,
     onRetry: () -> Unit,
 ) {
+    val state by stateFlow.collectAsState()
     if (!state.dialogVisible) return
 
     when (state.stage) {

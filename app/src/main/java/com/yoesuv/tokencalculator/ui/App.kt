@@ -7,8 +7,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -18,7 +16,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.yoesuv.tokencalculator.adaptive.AppWindowInfo
 import com.yoesuv.tokencalculator.adaptive.AppWindowInfoProvider
 import com.yoesuv.tokencalculator.navigation.AppNavHost
 import com.yoesuv.tokencalculator.navigation.InitialTarget
@@ -59,7 +56,6 @@ fun App(
     // activity-scoped ViewModel.
     val selectionStore: ModelSelectionStore = viewModel()
     val updateViewModel: InAppUpdateViewModel = viewModel(factory = inAppUpdateViewModelFactory)
-    val updateState by updateViewModel.state.collectAsState()
 
     // Startup-only trigger: App composes when the 2 s splash hands off, so the
     // check runs once per launch, after the user sees the app rather than
@@ -134,12 +130,8 @@ fun App(
         }
 
     InAppUpdateDialog(
-        state = updateState,
-        onUpdate = {
-            (context as? Activity)?.let { activity ->
-                updateViewModel.startUpdateFlow(activity, updateLauncher)
-            }
-        },
+        stateFlow = updateViewModel.state,
+        onUpdate = { updateViewModel.startUpdateFlow(updateLauncher) },
         onLater = updateViewModel::onLater,
         onHideDownload = updateViewModel::onHideDownload,
         onRestart = updateViewModel::onRestart,
