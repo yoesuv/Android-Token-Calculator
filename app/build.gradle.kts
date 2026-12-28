@@ -10,8 +10,8 @@ plugins {
 }
 
 val appApplicationId = "com.yoesuv.tokencalculator"
-val appVersionName = "1.0.3"
-val appVersionCode = 4
+val appVersionName = "1.0.4"
+val appVersionCode = 5
 
 // Build-time config loaded from app/.env; every KEY=VALUE becomes a BuildConfig String field.
 val envProps = Properties().apply {
@@ -88,7 +88,7 @@ android {
             signingConfig = signingConfigs.getByName("yusuf")
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                packageScope = setOf("androidx.**", "kotlinx.**")
             }
         }
     }
